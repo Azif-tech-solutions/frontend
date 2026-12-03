@@ -48,4 +48,15 @@ export interface FullRegistrationResponseData  {
 
 
 
+export interface ChangePasswordCredentials {
+  currentPassword: string;
+  newPassword: string;
+}
+export interface ChangePasswordResponse {
+  data: {
+    message: string;
+    status: string;
+  };
+}
+
 export type RefreshResponse = LoginResponse;

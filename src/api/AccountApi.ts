@@ -19,7 +19,13 @@ import {GetTenderablePayableCreedntials,GetTenderablePayableResponse,GetTenderab
 import {CreateExpenseCategoriesRequest,CreateExpenseCategoriesResponse,CreateWalletWithdrawalRequest,CreateWalletWithdrawalResponse,CreateWalletWithdrawalStatusCredentials} from "./types/AccountTypes.ts";
 import { PettyCashAllocationFilterResponse,ListPettyCashAllocationResponse,CreatePettyCashAllocationResponse,AcceptPettyCashAllocationResponse,RejectPettyCashAllocationResponse,RejectPettyCashAllocationRequest,CreatePettyCashAllocationCredentials } from "./types/AccountTypes.ts";
 import { ListFundsDisbursementsResponse,ConfirmFundsDisbursementRequest,RejectFundsDisbursementRequest,SingleFundsDisbursementResponse, CreateFundsDisbursementRequest } from "./types/AccountTypes.ts";
-import { HsnSectionsResponse, IsicSectionsResponse, VatCategoryResponse, ListExpenseCategoriesRequest, ListExpenseCategoriesResponse, SingleExpenseCategoriesResponse, EditExpenseCategoriesRequest, UpdateStatusExpenseCategoriesRequest } from "./types/AccountTypes.ts";
+import { PublishExchangeRatesCredentials,PublishExchangeRatesResponse,ListExchangeRatesResponse,GetExchangeRateHistoryResponse,ExchangeRateHistoryFilterResponse } from "./types/AccountTypes.ts";
+import { HsnSectionsResponse, IsicSectionsResponse, VatCategoryResponse, ListExpenseCategoriesRequest, ListExpenseCategoriesResponse, SingleExpenseCategoriesResponse, EditExpenseCategoriesRequest, UpdateStatusExpenseCategoriesRequest,ListTenantVatCategoriesResponse } from "./types/AccountTypes.ts";
+import { VatControlConfigForLocationsListResponse } from "./types/AccountTypes.ts";
+import { UpdateTenantVatCategoryRequest,UpdateTenantVatCategoryResponse } from "./types/AccountTypes.ts";
+import { UpdateLocationVATCredentials,UpdateLocationVATResponse } from "./types/AccountTypes.ts";
+import { LocationVATHistoryForSingleLocationResponse } from "./types/AccountTypes.ts";
+
 /** Account-related endpoints. Only the endpoint-specific logic lives here. */
 export default class AccountApi extends BaseApi {
   constructor() {
@@ -39,6 +45,7 @@ export default class AccountApi extends BaseApi {
     })
   }
   async getVatCategories() {
+    //list the system seeded vat categories (Standard rate, zero-eated ,exempt)
     const data = await this.request<VatCategoryResponse>("/vat-control/vat-categories", {
       method: "GET",
       auth: true,
@@ -47,6 +54,52 @@ export default class AccountApi extends BaseApi {
     // return data;
     return this.convertVat(data.data)
 
+  }
+
+  async listTenantVatCategories(){
+  //Gets this tenant's VAT categories with their activae status
+    const data = await this.request<ListTenantVatCategoriesResponse>("/vat-control/tenant-vat-categories", {
+      method: "GET",
+      auth: true,
+    });
+    return data.data
+  }
+
+  async setTenantVatCategories(body: UpdateTenantVatCategoryRequest) {
+    //set which VAT categories this tenant uses (replaces the active set)
+    const data = await this.request<UpdateTenantVatCategoryResponse>("/vat-control/tenant-vat-categories", {
+      method: "PUT",
+      auth: true,
+      body: body,
+    });
+    return data.data
+  }
+
+  async updateLocationVAT(locationId:string,body: UpdateLocationVATCredentials) {
+    //Updates the locations VAT rate and registration number
+    const data = await this.request<UpdateLocationVATResponse>(`/vat-control/locations/${locationId}`, {
+      method: "POST",
+      auth: true,
+      body: body,
+    });
+    return data.data
+  }
+
+  async listLocationsVatConfig() {
+    //Gets the locations VAT rate and registration number
+    const data = await this.request<VatControlConfigForLocationsListResponse>("/vat-control/locations", {
+      method: "GET",
+      auth: true,
+    });
+    return data.data
+  }
+  async getLocationVATHHistory(locationId:string) {
+    //Gets the locations VAT rate and registration number
+    const data = await this.request<LocationVATHistoryForSingleLocationResponse>(`/vat-control/locations/${locationId}/history`, {
+      method: "GET",
+      auth: true,
+    });
+    return data.data
   }
 
   async getIsicSections() {
@@ -657,4 +710,43 @@ async getTenderablePayable(params: GetTenderablePayableCreedntials) {
     });
     return data
   }
+
+  async publishExchangeRate(params: PublishExchangeRatesCredentials) {
+    //publish rates for some or all tracked currencies
+    const data = await this.request<PublishExchangeRatesResponse>(`/exchange-rates/publish`, {
+      method: "POST",
+      auth: true,
+      body: params,
+    });
+    return data
+    }
+
+  async listExchangeRates() {
+    //latest buy/sell rate per tracked currency, with the movesince the previous rate
+    const data = await this.request<ListExchangeRatesResponse>("/exchange-rates", {
+      method: "GET",
+      auth: true,
+      // query: params
+    });
+    return data
+  }
+
+  async getExchangeRateHistory(params: any) {
+    //get exchange rate history
+    const data = await this.request<GetExchangeRateHistoryResponse>("/exchange-rates/history", {
+      method: "GET",
+      auth: true,
+      query: params
+    });
+    return data
+  }
+
+  async getExchangeRateHistoryFilter(){
+    const data = await this.request<ExchangeRateHistoryFilterResponse>(`/exchange-rates/history/filters`, {
+      method: "GET",
+      auth: true,
+    });
+    return data
+  }
+
 }

@@ -96,7 +96,7 @@ export default class InventoryApi extends BaseApi {
 
   /** GET <backend>/v1/inventory/stock-items?locationId=...&itemType=... */
   async listStockItems(
-    locationId: string,
+    locationId?: string,
     itemType?: ItemTypes,
     opts: { page?: number; size?: number; q?: string } = {}
   ) {

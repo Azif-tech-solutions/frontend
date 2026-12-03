@@ -15,8 +15,91 @@ export interface VatCategoryResponse {
   
   data: VatCategory[];
 }
+export interface ListTenantVatCategoriesResponse {
+  data: {
+    vatCategory: {
+      kind: string;
+      id: string;
+      code: string;
+      name: string;
+    };
+    rate: number;
+    isActive: boolean;
+    activatedAt: string;
+  }[];
+}
 
+export interface UpdateTenantVatCategoryRequest{
+  vatCategoryCodes:string[];
+}
 
+export interface UpdateTenantVatCategoryResponse{
+  data: {
+    vatCategory: {
+      kind: string;
+      id: string;
+      code: string;
+      name: string;
+    };
+    rate: number;
+    isActive: boolean;
+    activatedAt: string;
+  }[];
+}
+
+export interface UpdateLocationVATCredentials{
+  vatEnabled:true;
+  vatRate:number;
+  vatRegistrationNumber:string;
+  effectiveFrom:string;
+  note:string
+}
+
+export interface UpdateLocationVATResponse {
+  data: {
+    disabledCount: number;
+    locations: {
+      location: {
+        kind: string;
+        id: string;
+        code: string;
+        name: string;
+      };
+      registration: string;
+      rate: number;
+      enabled: boolean;
+      effectiveFrom: string;
+      updatedBy: {
+        id: string;
+        name: string;
+        email: string;
+      };
+      scheduled: {
+        rate: number;
+        enabled: boolean;
+        effectiveFrom: string;
+      } | null;
+    }[];
+  };
+}
+
+export interface LocationVATHistoryForSingleLocationResponse {
+  data: {
+    id: string;
+    enabled: boolean;
+    rate: number;
+    registration: string;
+    effectiveFrom: string;
+    note: string;
+    updatedBy: {
+      id: string;
+      name: string;
+      email: string;
+    };
+    createdAt: string;
+    state: string;
+  }[];
+}
 export interface IsicSections {
   id:string;
   code: string;
@@ -1656,6 +1739,108 @@ export interface ListAccountReceiptResponse {
   
 
 export interface ListAccountReceiptFilterResponse {
+  data: {
+    fields: {
+      key: string;
+      label: string;
+      type: string;
+      operators: string[];
+      options: {
+        value: string;
+        label: string;
+      }[];
+      lookup: string | null;
+      facetable: boolean;
+      sortable: boolean;
+      qualifierAliases: string[];
+    }[];
+    collections: unknown[];
+    primaryDate: string | null;
+    defaultSort: {
+      field: string;
+      dir: string;
+    }[];
+    periodPresets: string[];
+  };
+}
+
+
+export interface PublishExchangeRatesCredentials{
+   rates: 
+    {
+      currencyCode: string;
+      buyRate: number;
+      sellRate: number;
+    }[]
+}
+
+export interface PublishExchangeRatesResponse{
+    
+  data: {
+    id: string;
+    ref: string;
+    publishedAt: string;
+    publishedBy: {
+      id: string;
+      name: string;
+      email: string;
+    };
+    rates: 
+      {
+        id: string;
+        currencyCode: string;
+        buyRate: number;
+        sellRate: number;
+      }[]
+    
+  }
+  
+}
+
+export interface ListExchangeRatesResponse{
+
+  data: 
+    {
+      code: string;
+      currency: string;
+      symbol: string;
+      buy: number;
+      sell: number;
+      spread: number;
+      previousBuy: number;
+      move: number;
+      movePct: number;
+      updatedAt: string;
+      updatedBy: {
+        id: string;
+        name: string;
+        email: string;
+      };
+      freshness: string;
+    }[]
+  
+}
+
+
+export interface GetExchangeRateHistoryResponse{
+  data:Paged<{
+        id: string;
+        publicationRef: string;
+        currencyCode: string;
+        buyRate: number;
+        sellRate: number;
+        publishedAt: string;
+        publishedBy: {
+          id: string;
+          name: string;
+          email: string;
+        };
+      }
+    >
+}
+
+
+export interface ExchangeRateHistoryFilterResponse {
   data: {
     fields: {
       key: string;

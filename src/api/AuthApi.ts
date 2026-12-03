@@ -2,7 +2,9 @@
 
 import { getBaseUrl } from "./config.ts";
 import { BaseApi } from "./config.ts";
-import { LoginCredentials, LoginResponse,RegistrationCredentials,FullRegistrationResponseData } from "./types/AuthTypes.ts";
+import { ChangePasswordCredentials } from "./types/AuthTypes.ts";
+import { ChangePasswordResponse } from "./types/AuthTypes.ts";
+import { LoginCredentials, LoginResponse,RegistrationCredentials,FullRegistrationResponseData } from "./tyypes/AuthTypes.ts";
 
 /** Auth-related endpoints. Only the endpoint-specific logic lives here. */
 export default class AuthApi extends BaseApi {
@@ -33,5 +35,16 @@ export default class AuthApi extends BaseApi {
     this.storeTokens(data.data.tokenResponse.accessToken, data.data.tokenResponse.refreshToken);
     return data;
   }
+
+
+  async changePassword(credentials: ChangePasswordCredentials) {
+    const data = await this.request<ChangePasswordResponse>("change-password", {
+      method: "POST",
+      auth: true,
+      body: credentials,
+    });
+    return data;
+  }
+
   
 }
