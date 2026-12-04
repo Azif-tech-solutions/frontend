@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from 'react'
 import { Badge } from '../../ds/components/core/Badge.jsx'
 import { Button } from '../../ds/components/core/Button.jsx'
@@ -19,10 +18,12 @@ import InventoryApi from '../../api/InventoryApi.js'
 import Loader from '../../ds/components/core/Loader.jsx'
 import FactoryApi from '../../api/FactoryApi.js'
 import ShowroomApi from '../../api/ShowroomApi.js'
+import HistoryApi from '../../api/HistoryApi.js'
 const accountApi = new AccountApi()
 const inventoryApi = new InventoryApi()
 const factoryApi = new FactoryApi()
 const showroomApi = new ShowroomApi()
+const historyApi = new HistoryApi()
 
 const TABS = [
   { value: 'finished', label: 'Finished products', icon: 'package' },
@@ -394,6 +395,11 @@ export default function StockRegister({ leaf, moduleLabel, parentLabel, onNaviga
   const [items, setItems] = useState([]) // raw API items for the current page
   const [pageInfo, setPageInfo] = useState({ totalItems: 0, totalPages: 1 })
 
+  // delete-to-recycle-bin state
+  const [deleteRow, setDeleteRow] = useState(null)
+  const [deleteReason, setDeleteReason] = useState('')
+  const [deleting, setDeleting] = useState(false)
+
   // One request is one location, so "All factories" can't be paginated.
   // Fall back to the first factory.
   const locationId = factoryFilter || factories[0]?.id || ''
@@ -461,6 +467,7 @@ export default function StockRegister({ leaf, moduleLabel, parentLabel, onNaviga
     .map((item) => inventoryApi.toStoreProduct(item, lookupsRef.current))
     .filter((p) => !categoryFilter || p.categoryId === categoryFilter)
     .map((p) => ({
+      id: p.id,
       code: p.code || '—',
       name: p.name,
       category: p.category || '—',
@@ -475,60 +482,145 @@ export default function StockRegister({ leaf, moduleLabel, parentLabel, onNaviga
   const rows = [...own]
   const label = tab === 'finished' ? 'product' : 'material'
 
+  /* Delete to recycle bin -------------------------------------------- */
+  function openDelete(row) {
+    setDeleteRow(row)
+    setDeleteReason('')
+  }
+
+  async function doDelete() {
+    if (!deleteRow || !deleteReason.trim() || deleting) return
+    setDeleting(true)
+    try {
+      await historyApi.deleteProductRecycleBin({
+        stockItemId: deleteRow.id,
+        reason: deleteReason.trim(),
+      })
+      showToast(
+        'Moved to recycle bin',
+        `${deleteRow.name} · ${deleteRow.code} can be restored until the retention window closes.`
+      )
+      setDeleteRow(null)
+      setDeleteReason('')
+      setRefreshKey((k) => k + 1)
+    } catch (e) {
+      showToast('Could not delete item', e.message, true)
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const deleteColumn = {
+    key: 'actions',
+    label: '',
+    width: 90,
+    render: (r) => (
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={(e) => {
+          e.stopPropagation()
+          openDelete(r)
+        }}
+      >
+        Delete
+      </Button>
+    ),
+  }
+
   return (
-    <RegisterShell
-      wide
-      crumbs={[moduleLabel, parentLabel]}
-      title={leaf?.label || 'Stock Register'}
-      icon={leaf?.icon}
-      description="All finished products must be registered before they can be produced. Every factory carries its own range of products and materials."
-      createLabel={`Register ${label}`}
-      onCreate={() => setMode('create')}
-      tabs={TABS}
-      tab={tab}
-      onTabChange={(t) => { setTab(t); setPage(0) }}
-      searchPlaceholder={`Search ${label}s by name…`}
-      search={search}
-      onSearch={setSearch}
-      filters={
-        <>
-          <Select
-            options={factories.map((f) => ({ label: f.name, value: f.id }))}
-            value={locationId}
-            onChange={(e) => { setFactoryFilter(e.target.value); setPage(0) }}
-            placeholder="Select factory…"
-            style={{ width: 190 }}
-          />
-          <Select
-            options={[{ label: 'All categories', value: '' }, ...categories.map((c) => ({ label: c.name, value: c.id }))]}
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            placeholder="All categories"
-            style={{ width: 170 }}
-          />
-        </>
-      }
-      stats={[
-        { label: `${tab === 'finished' ? 'Products' : 'Materials'} registered`, value: String(pageInfo.totalItems) },
-        { label: 'Active', value: String(rows.filter((r) => r.status === 'Active').length) },
-        { label: 'Factories covered', value: String(new Set(rows.map((r) => r.factory)).size) },
-        { label: 'Barcoded', value: `${rows.filter((r) => r.barcode).length}/${rows.length}` },
-      ]}
-      columns={columns}
-      rows={rows}
-      pagination={{
-        page,
-        pageCount: pageInfo.totalPages,
-        pageSize: PAGE_SIZE,
-        total: pageInfo.totalItems,
-        onPage: setPage,
-      }}
-      onRowClick={() => {}}
-      emptyTitle={`No ${label}s registered`}
-      emptyDescription={`Register a ${label} to make it selectable in Stock Refill, Transfers and production.`}
-      footnote="A record cannot be created with missing required fields or a code that duplicates an existing entry."
-    >
-      {loadingItems && <Loader label="Loading stock items…" />}
-    </RegisterShell>
+    <>
+      {deleting && <Loader overlay label="Moving to recycle bin…" />}
+      <RegisterShell
+        wide
+        crumbs={[moduleLabel, parentLabel]}
+        title={leaf?.label || 'Stock Register'}
+        icon={leaf?.icon}
+        description="All finished products must be registered before they can be produced. Every factory carries its own range of products and materials."
+        createLabel={`Register ${label}`}
+        onCreate={() => setMode('create')}
+        tabs={TABS}
+        tab={tab}
+        onTabChange={(t) => { setTab(t); setPage(0) }}
+        searchPlaceholder={`Search ${label}s by name…`}
+        search={search}
+        onSearch={setSearch}
+        filters={
+          <>
+            <Select
+              options={factories.map((f) => ({ label: f.name, value: f.id }))}
+              value={locationId}
+              onChange={(e) => { setFactoryFilter(e.target.value); setPage(0) }}
+              placeholder="Select factory…"
+              style={{ width: 190 }}
+            />
+            <Select
+              options={[{ label: 'All categories', value: '' }, ...categories.map((c) => ({ label: c.name, value: c.id }))]}
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              placeholder="All categories"
+              style={{ width: 170 }}
+            />
+          </>
+        }
+        stats={[
+          { label: `${tab === 'finished' ? 'Products' : 'Materials'} registered`, value: String(pageInfo.totalItems) },
+          { label: 'Active', value: String(rows.filter((r) => r.status === 'Active').length) },
+          { label: 'Factories covered', value: String(new Set(rows.map((r) => r.factory)).size) },
+          { label: 'Barcoded', value: `${rows.filter((r) => r.barcode).length}/${rows.length}` },
+        ]}
+        columns={[...columns, deleteColumn]}
+        rows={rows}
+        pagination={{
+          page,
+          pageCount: pageInfo.totalPages,
+          pageSize: PAGE_SIZE,
+          total: pageInfo.totalItems,
+          onPage: setPage,
+        }}
+        onRowClick={() => {}}
+        emptyTitle={`No ${label}s registered`}
+        emptyDescription={`Register a ${label} to make it selectable in Stock Refill, Transfers and production.`}
+        footnote="A record cannot be created with missing required fields or a code that duplicates an existing entry."
+      >
+        {loadingItems && <Loader label="Loading stock items…" />}
+
+        <Dialog
+          open={!!deleteRow}
+          title={deleteRow ? `Delete ${deleteRow.name}?` : 'Delete item'}
+          onClose={() => { if (!deleting) { setDeleteRow(null); setDeleteReason('') } }}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => { setDeleteRow(null); setDeleteReason('') }}
+                disabled={deleting}
+              >
+                Cancel
+              </Button>
+              <Button onClick={doDelete} disabled={!deleteReason.trim() || deleting}>
+                {deleting ? 'Deleting…' : 'Move to recycle bin'}
+              </Button>
+            </>
+          }
+        >
+          {deleteRow && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ color: 'var(--text-muted)', font: 'var(--type-body)' }}>
+                <strong style={{ color: 'var(--text-strong)' }}>{deleteRow.name}</strong>{' '}
+                ({deleteRow.code}) will be moved to the recycle bin with its stock and value held.
+                It can be restored until the retention window closes.
+              </div>
+              <Input
+                label="Reason *"
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                placeholder="Why is this item being deleted?"
+              />
+            </div>
+          )}
+        </Dialog>
+      </RegisterShell>
+    </>
   )
 }
