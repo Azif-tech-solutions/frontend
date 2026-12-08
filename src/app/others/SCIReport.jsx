@@ -1,150 +1,312 @@
-import { Button } from '../../ds/components/core/Button.jsx'
+import { useEffect, useState, useCallback } from 'react'
 import { Page, Panel, StatRow } from '../shells/Page.jsx'
 import { PageHeader } from '../shells/PageHeader.jsx'
-import { FilterBar } from '../shells/FilterBar.jsx'
 import { Statement } from '../shells/Statement.jsx'
+import { Input } from '../../ds/components/forms/Input.jsx'
+import { Select } from '../../ds/components/forms/Select.jsx'
+import { Button } from '../../ds/components/core/Button.jsx'
 import { ExportButton } from '../../ds/components/data/ExportButton.jsx'
+import Loader from '../../ds/components/core/Loader.jsx'
 import { exportStatement } from '../exporting.js'
 import { useStore } from '../store.jsx'
-import { factories } from '../sample.js'
-import { showrooms } from '../sampleShowroom.js'
-import { companyRevenue, companyCostOfSales, companyExpenses, companyStockValues } from '../sampleOthers.js'
 import { money, moneyShort } from '../utils.js'
+import ReportApi from '../../api/ReportApi.js'
 
-const sum = (a, k) => a.reduce((n, x) => n + x[k], 0)
-const pct = (cur, prior) => (prior ? `${cur >= prior ? '+' : ''}${(((cur - prior) / prior) * 100).toFixed(1)}%` : '—')
+const reportApi = new ReportApi()
+
+const COMPARE_OPTIONS = [
+  { value: 'PRIOR_PERIOD', label: 'Prior period' },
+  { value: 'SAME_PERIOD_LAST_YEAR', label: 'Same period last year' },
+  { value: 'NONE', label: 'No comparison' },
+]
+
+const today = () => new Date().toISOString().slice(0, 10)
+const startOfMonth = () => {
+  const d = new Date()
+  return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().slice(0, 10)
+}
+
+function val(payload) {
+  if (payload && typeof payload === 'object') {
+    if (payload.target && 'value' in payload.target) return payload.target.value
+    if ('value' in payload) return payload.value
+  }
+  return payload
+}
+
+function fmtChange(pct) {
+  if (pct == null) return '—'
+  const n = Number(pct)
+  return `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`
+}
+function fmtDelta(pct) {
+  return pct == null ? undefined : fmtChange(pct)
+}
+function changeTone(pct, isCost) {
+  if (pct == null) return undefined
+  if (isCost) return pct <= 0 ? 'positive' : 'negative'
+  return pct >= 0 ? 'positive' : 'negative'
+}
+function mapLines(lines, isCost) {
+  return (lines || []).map((l) => ({
+    label: l.label,
+    note: l.note || undefined,
+    values: (l.values || []).map((v) => money(v || 0)),
+    change: fmtChange(l.changePct),
+    changeTone: changeTone(l.changePct, isCost),
+  }))
+}
+
+const DEFAULTS = () => ({
+  from: startOfMonth(),
+  to: today(),
+  compare: 'PRIOR_PERIOD',
+})
 
 export default function SCIReport({ leaf, moduleLabel, parentLabel }) {
   const { showToast } = useStore()
-  const revenue = sum(companyRevenue, 'current')
-  const cos = sum(companyCostOfSales, 'current')
-  const expenses = sum(companyExpenses, 'current')
-  const gross = revenue - cos
-  const net = gross - expenses
 
-  const pRevenue = sum(companyRevenue, 'prior')
-  const pCos = sum(companyCostOfSales, 'prior')
-  const pExpenses = sum(companyExpenses, 'prior')
-  const pGross = pRevenue - pCos
-  const pNet = pGross - pExpenses
+  const [filters, setFilters] = useState(DEFAULTS)
+  const [applied, setApplied] = useState(DEFAULTS)
+  const setFilter = (key, value) =>
+    setFilters((f) => ({ ...f, [key]: value }))
 
-  const stock = sum(companyStockValues, 'current')
-  const pStock = sum(companyStockValues, 'prior')
+  const [data, setData] = useState(null)
+  const [loading, setLoading] = useState(false)
 
-  const line = (r, invert) => ({
-    label: r.label,
-    values: [money(r.current), money(r.prior)],
-    change: pct(r.current, r.prior),
-    changeTone: invert ? (r.current <= r.prior ? 'positive' : 'negative') : (r.current >= r.prior ? 'positive' : 'negative'),
-  })
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const query = {
+        scope: 'COMPANY',
+        from: applied.from,
+        to: applied.to,
+        compare: applied.compare,
+      }
 
-  const grossMargin = ((gross / revenue) * 100).toFixed(1)
-  const netMargin = ((net / revenue) * 100).toFixed(1)
-  const pNetMargin = ((pNet / pRevenue) * 100).toFixed(1)
+      const res = await reportApi.getReportSCICredentials(query)
+      setData(res.data)
+    } catch (e) {
+      showToast('Could not load statement', e.message, true)
+    } finally {
+      setLoading(false)
+    }
+  }, [applied, showToast])
 
-  // One definition, read by both the on-screen statement and the export.
-  const statementColumns = ['This period', 'Prior period']
-  const statementSections = [
-    {
-      title: 'Revenue',
-      tone: 'positive',
-      rows: companyRevenue.map((r) => line(r)),
-      subtotal: { label: 'Total revenue', values: [money(revenue), money(pRevenue)], change: pct(revenue, pRevenue), changeTone: 'positive' },
-    },
-    {
-      title: 'Cost of sales',
-      tone: 'negative',
-      rows: companyCostOfSales.map((r) => line(r, true)),
-      subtotal: { label: 'Total cost of sales', values: [money(cos), money(pCos)], change: pct(cos, pCos), changeTone: 'negative' },
-    },
-    {
-      title: 'Gross profit',
-      rows: [{
-        label: 'Revenue less cost of sales',
-        note: `${grossMargin}% margin`,
-        values: [money(gross), money(pGross)],
-        change: pct(gross, pGross),
-        changeTone: 'positive',
-      }],
-    },
-    {
-      title: 'Operating expenses',
-      tone: 'negative',
-      rows: companyExpenses.map((r) => line(r, true)),
-      subtotal: { label: 'Total operating expenses', values: [money(expenses), money(pExpenses)], change: pct(expenses, pExpenses), changeTone: 'negative' },
-    },
-    {
-      title: 'Stock values at period end',
-      rows: companyStockValues.map((r) => line(r)),
-      subtotal: { label: 'Total stock held', values: [money(stock), money(pStock)], change: pct(stock, pStock), changeTone: 'positive' },
-    },
-  ]
-  const statementResult = {
-    label: 'Net profit for the period',
-    note: `${netMargin}% net margin, against ${pNetMargin}% in the prior period.`,
-    values: [money(net), money(pNet)],
-    tone: net >= 0 ? 'positive' : 'negative',
-    change: pct(net, pNet),
-    changeTone: net >= pNet ? 'positive' : 'negative',
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const handleGenerate = () => {
+    const from = filters.from || startOfMonth()
+    const to = filters.to || today()
+    if (from > to) {
+      showToast(
+        'Check the dates',
+        '"Period from" must be before "Period to".',
+        true
+      )
+      return
+    }
+    setApplied({ ...filters, from, to })
   }
+
+  const handleReset = () => {
+    const d = DEFAULTS()
+    setFilters(d)
+    setApplied(d)
+  }
+
+  // ── transform response → Statement shape ──────────────
+  const statementColumns = data?.columns || ['This period', 'Prior period']
+  const statementSections = (data?.sections || []).map((section) => ({
+    title: section.title,
+    tone: section.cost ? 'negative' : undefined,
+    rows: mapLines(section.lines, section.cost),
+    subtotal: section.subtotal
+      ? {
+          label: section.subtotal.label,
+          values: (section.subtotal.values || []).map((v) => money(v || 0)),
+          change: fmtChange(section.subtotal.changePct),
+          changeTone: changeTone(section.subtotal.changePct, section.cost),
+        }
+      : undefined,
+  }))
+  const statementResult = data?.result
+    ? {
+        label: data.result.label,
+        note: data.result.note || undefined,
+        values: (data.result.values || []).map((v) => money(v || 0)),
+        tone: (data.result.values?.[0] || 0) >= 0 ? 'positive' : 'negative',
+        change: fmtChange(data.result.changePct),
+        changeTone: changeTone(data.result.changePct, false),
+      }
+    : null
+
+  const s = data?.stats || {}
+  const revenueSection = (data?.sections || []).find((x) => x.title === 'Revenue')
+  const cosSection = (data?.sections || []).find((x) => x.title === 'Cost of sales')
+  const opexSection = (data?.sections || []).find(
+    (x) => x.title === 'Operating expenses'
+  )
+
+  const stats = data
+    ? [
+        {
+          label: 'Total revenue',
+          value: moneyShort(s.totalRevenue || 0),
+          delta: fmtDelta(revenueSection?.subtotal?.changePct),
+          tone: (s.totalRevenue || 0) >= 0 ? 'positive' : 'negative',
+        },
+        {
+          label: 'Gross profit',
+          value: moneyShort(s.grossProfit || 0),
+          delta: fmtDelta(cosSection?.subtotal?.changePct),
+          tone: (s.grossProfit || 0) >= 0 ? 'positive' : 'negative',
+          hint:
+            s.grossMarginPct != null
+              ? `${Number(s.grossMarginPct).toFixed(1)}% margin`
+              : undefined,
+        },
+        {
+          label: 'Operating expenses',
+          value: moneyShort(s.operatingExpenses || 0),
+          delta: fmtDelta(opexSection?.subtotal?.changePct),
+          tone: 'negative',
+        },
+        {
+          label: 'Net profit',
+          value: moneyShort(s.netProfit || 0),
+          delta: fmtDelta(data.result?.changePct),
+          tone: (s.netProfit || 0) >= 0 ? 'positive' : 'negative',
+          hint:
+            s.netMarginPct != null
+              ? `${Number(s.netMarginPct).toFixed(1)}% margin`
+              : undefined,
+        },
+      ]
+    : []
 
   const title = leaf?.label || 'SCI Report'
   const doExport = (format) => {
-    const count = exportStatement(format, { columns: statementColumns, sections: statementSections, result: statementResult, title })
-    showToast(`Exported ${count} row${count === 1 ? '' : 's'}`, `${title} · ${format === 'xlsx' ? 'Excel workbook' : 'CSV file'}`)
+    if (!data) return
+    const count = exportStatement(format, {
+      columns: statementColumns,
+      sections: statementSections,
+      result: statementResult,
+      title: `${title} · ${data.period?.from || ''} – ${data.period?.to || ''}`,
+    })
+    showToast(
+      `Exported ${count} row${count === 1 ? '' : 's'}`,
+      `${title} · ${format === 'xlsx' ? 'Excel workbook' : 'CSV file'}`
+    )
   }
 
   return (
-    <Page wide>
-      <PageHeader
-        crumbs={[moduleLabel, parentLabel]}
-        title={title}
-        icon={leaf?.icon}
-        description="Statement of Comprehensive Income for the company as a whole — consolidating revenue, cost of sales, operating expenses, commissions paid and closing stock values into one view of profitability."
-        actions={
-          <>
-            <Button variant="secondary" iconLeft="printer" onClick={() => window.print()}>Print</Button>
-            <ExportButton onExport={doExport} />
-          </>
-        }
-      />
+    <>
+      {loading && <Loader overlay label="Loading statement…" />}
+      <Page wide>
+        <PageHeader
+          crumbs={[moduleLabel, parentLabel]}
+          title={title}
+          icon={leaf?.icon}
+          description="Statement of Comprehensive Income for the company as a whole — consolidating revenue, cost of sales, operating expenses, commissions paid and closing stock values into one view of profitability."
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                iconLeft="printer"
+                onClick={() => window.print()}
+              >
+                Print
+              </Button>
+              <ExportButton onExport={doExport} />
+            </>
+          }
+        />
 
-      <FilterBar
-        fields={[
-          { key: 'factory', label: 'Factory', type: 'select', options: factories },
-          { key: 'showroom', label: 'Showroom', type: 'select', options: showrooms },
-          { key: 'from', label: 'Period from', type: 'date' },
-          { key: 'to', label: 'Period to', type: 'date' },
-          { key: 'compare', label: 'Compare with', type: 'select', options: [{ value: 'prior', label: 'Prior period' }, { value: 'year', label: 'Same period last year' }, { value: 'none', label: 'No comparison' }] },
-        ]}
-        onGenerate={() => {}}
-        onReset={() => {}}
-      />
-
-      <StatRow
-        stats={[
-          { label: 'Total revenue', value: moneyShort(revenue), delta: pct(revenue, pRevenue), tone: 'positive' },
-          { label: 'Gross profit', value: moneyShort(gross), delta: pct(gross, pGross), tone: 'positive', hint: `${grossMargin}% margin` },
-          { label: 'Net profit', value: moneyShort(net), delta: pct(net, pNet), tone: net >= 0 ? 'positive' : 'negative', hint: `${netMargin}% margin` },
-          { label: 'Closing stock value', value: moneyShort(stock), delta: pct(stock, pStock), hint: 'Factory and showroom' },
-        ]}
-      />
-
-      <Statement
-        columns={statementColumns}
-        sections={statementSections}
-        result={statementResult}
-      />
-
-      <Panel title="Basis of preparation">
-        <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)', lineHeight: 1.7 }}>
-          Revenue consolidates showroom counter sales, dealer and distributor sales, special production and
-          by-product income. Cost of sales draws on landing costs approved through the Production Cost Calculator
-          plus outsourced stock purchases. Dealer commissions are shown within operating expenses at the amount
-          allocated for the period, whether or not it has been paid. Stock values are stated at landing cost and
-          reconcile to the Comprehensive Stock Reports for the same date.
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 12,
+            alignItems: 'flex-end',
+            padding: 16,
+            background: 'var(--surface-card)',
+            border: '1px solid var(--border-default)',
+            borderRadius: 'var(--radius-md)',
+          }}
+        >
+          <div style={{ width: 170 }}>
+            <Input
+              label="Period from"
+              type="date"
+              value={filters.from}
+              onChange={(e) => setFilter('from', val(e))}
+            />
+          </div>
+          <div style={{ width: 170 }}>
+            <Input
+              label="Period to"
+              type="date"
+              value={filters.to}
+              onChange={(e) => setFilter('to', val(e))}
+            />
+          </div>
+          <div style={{ width: 210 }}>
+            <Select
+              label="Compare with"
+              options={COMPARE_OPTIONS}
+              value={filters.compare}
+              onChange={(e) => setFilter('compare', val(e))}
+            />
+          </div>
+          <Button iconLeft="search" onClick={handleGenerate}>
+            Generate
+          </Button>
+          <Button variant="ghost" onClick={handleReset}>
+            Reset
+          </Button>
         </div>
-      </Panel>
-    </Page>
+
+        {data && (
+          <>
+            <StatRow stats={stats} />
+            {statementResult && (
+              <Statement
+                columns={statementColumns}
+                sections={statementSections}
+                result={statementResult}
+              />
+            )}
+            <Panel title="Basis of preparation">
+              <div
+                style={{
+                  font: 'var(--type-caption)',
+                  color: 'var(--text-muted)',
+                  lineHeight: 1.7,
+                }}
+              >
+                {data.basisOfPreparation ||
+                  'Prepared from each module’s own records on the accrual basis.'}
+              </div>
+            </Panel>
+          </>
+        )}
+
+        {!data && !loading && (
+          <Panel title="No data">
+            <div
+              style={{
+                font: 'var(--type-caption)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              Adjust the filters and click Generate to load the statement.
+            </div>
+          </Panel>
+        )}
+      </Page>
+    </>
   )
 }
