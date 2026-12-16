@@ -461,6 +461,13 @@ export default function FundPettyCash({ leaf, moduleLabel, parentLabel }) {
       render: (r) => r.authorisedBy || '—',
     },
     {
+      // Who recorded the funding — completes the audit trail (minutes §3.7).
+      key: 'fundedBy',
+      label: 'Recorded by',
+      width: 160,
+      render: (r) => r.fundedBy?.name || r.fundedBy?.email || '—',
+    },
+    {
       key: 'status',
       label: 'Status',
       width: 110,

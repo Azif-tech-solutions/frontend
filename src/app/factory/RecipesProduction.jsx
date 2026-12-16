@@ -169,10 +169,10 @@ const fmtDate = (iso) => {
 }
 
 export default function RecipesProduction({ leaf, moduleLabel, parentLabel }) {
-  const { factories, showToast } = useStore()
+  const { factories, showToast, activeFactory } = useStore()
 
   const [role, setRole] = useState('restricted')
-  const [factoryId, setFactoryId] = useState('')
+  const [factoryId, setFactoryId] = useState(() => activeFactory?.id || '') // factory view starts on its factory
   const [recipeId, setRecipeId] = useState('')
   const [targetId, setTargetId] = useState('')
   const [produced, setProduced] = useState('')

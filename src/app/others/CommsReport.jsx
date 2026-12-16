@@ -107,20 +107,20 @@ import { ReportShell } from '../shells/ReportShell.jsx'
 import { Statement } from '../shells/Statement.jsx'
 import { money, moneyShort } from '../utils.js'
 import { useStore } from '../store.jsx'
-import ShowroomApi from '../../api/ShowroomApi.js'
+import { PERIOD_OPTIONS, periodRange, matchPeriod } from '../periods.js'
 import CustomerApi from '../../api/CustomerApi.js' // listCustomers, listCorrespondents
 import CommunicationsApi from '../../api/CommunicationApi.js' // getCommissionsReport
 
-const showroomApi = new ShowroomApi()
 const customerApi = new CustomerApi()
 const communicationsApi = new CommunicationsApi()
 
 const PAGE_SIZE = 200
 
+// The report covers one beneficiary type at a time (the server defaults to
+// correspondents), so there is no "All" option.
 const BENEFICIARY_TYPES = [
-  { value: 'ALL', label: 'All' },
-  { value: 'DEALER', label: 'Dealers' },
   { value: 'CORRESPONDENT', label: 'Correspondents' },
+  { value: 'DEALER', label: 'Dealers' },
 ]
 
 // local YYYY-MM-DD (toISOString would shift the day for users ahead of UTC)
@@ -135,11 +135,6 @@ const startOfMonth = () => {
 // ---------- fetchers ----------
 // Defined outside the component so the references are stable
 // (SearchableSelect refetches whenever `fetcher` changes).
-const searchLocations = async ({ q }) => {
-  const res = await showroomApi.lookupPickerWithAreas({ q: q || undefined })
-  return res?.data || []
-}
-
 const searchDealers = async ({ q }) => {
   const res = await customerApi.listCustomers({
     q: q || undefined,
@@ -150,7 +145,6 @@ const searchDealers = async ({ q }) => {
   return res?.data?.items || []
 }
 
-const locationLabel = (l) => l.label || l.name
 const byId = (o) => o.id
 const byName = (o) => o.name
 
@@ -159,9 +153,7 @@ const statusOf = (c) => (c.outstanding === 0 ? 'settled' : c.paid ? 'part' : 'un
 export default function CommsReport({ leaf, moduleLabel, parentLabel }) {
   const { showToast } = useStore()
 
-  const [location, setLocation] = useState(null)
-  const [correspondent, setCorrespondent] = useState(null) // filter by correspondent
-  const [beneficiaryType, setBeneficiaryType] = useState('ALL')
+  const [beneficiaryType, setBeneficiaryType] = useState('CORRESPONDENT')
   const [beneficiary, setBeneficiary] = useState(null)
   const [from, setFrom] = useState(startOfMonth)
   const [to, setTo] = useState(today)
@@ -171,24 +163,9 @@ export default function CommsReport({ leaf, moduleLabel, parentLabel }) {
   const [summary, setSummary] = useState({})
   const [loading, setLoading] = useState(false)
 
-  const locationId = location?.id
-
   const fromError = !from ? 'Required' : undefined
   const toError = !to ? 'Required' : from && to < from ? 'Must be on or after From' : undefined
   const datesValid = !fromError && !toError
-
-  const searchCorrespondents = useCallback(
-    async ({ q }) => {
-      const res = await customerApi.listCorrespondents({
-        q: q || undefined,
-        locationId: locationId || undefined,
-        page: 0,
-        size: 20,
-      })
-      return res?.data?.items || []
-    },
-    [locationId]
-  )
 
   // Beneficiary options depend on the chosen type.
   const searchBeneficiaries = useCallback(
@@ -200,11 +177,6 @@ export default function CommsReport({ leaf, moduleLabel, parentLabel }) {
         : searchDealers(args),
     [beneficiaryType]
   )
-
-  function onLocationChange(next) {
-    setLocation(next)
-    setCorrespondent(null)
-  }
 
   function onBeneficiaryTypeChange(next) {
     setBeneficiaryType(next)
@@ -223,11 +195,9 @@ export default function CommsReport({ leaf, moduleLabel, parentLabel }) {
     setLoading(true)
     communicationsApi
       .getCommissionsReport({
-        locationId: locationId || undefined,
         from,
         to,
-        correspondentId: correspondent?.id || undefined,
-        beneficiaryType: beneficiaryType === 'ALL' ? undefined : beneficiaryType,
+        beneficiaryType,
         beneficiaryId: beneficiary?.id || undefined,
         page: 0,
         size: PAGE_SIZE,
@@ -244,7 +214,7 @@ export default function CommsReport({ leaf, moduleLabel, parentLabel }) {
     return () => {
       cancelled = true
     }
-  }, [locationId, from, to, correspondent?.id, beneficiaryType, beneficiary?.id, datesValid, showToast])
+  }, [from, to, beneficiaryType, beneficiary?.id, datesValid, showToast])
 
   // ---------- derived figures ----------
   const rows = items.map((c, i) => ({ ...c, id: `${c.code}-${c.period}-${i}` }))
@@ -316,42 +286,26 @@ export default function CommsReport({ leaf, moduleLabel, parentLabel }) {
       tableTitle="Commission by beneficiary and period"
       tableActions={
         <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-          <SearchableSelect
-            label="Showroom"
-            value={location}
-            onChange={onLocationChange}
-            fetcher={searchLocations}
-            getOptionLabel={locationLabel}
-            getOptionValue={byId}
-            placeholder="All showrooms"
-            width={200}
-          />
-          <SearchableSelect
-            label="Correspondent"
-            value={correspondent}
-            onChange={setCorrespondent}
-            fetcher={searchCorrespondents}
-            getOptionLabel={byName}
-            getOptionValue={byId}
-            placeholder={location ? `In ${locationLabel(location)}` : 'All correspondents'}
-            width={200}
+          <Segmented
+            options={PERIOD_OPTIONS}
+            value={matchPeriod(from, to)}
+            onChange={(k) => { const r = periodRange(k); if (r) { setFrom(r.from); setTo(r.to) } }}
+            size="sm"
           />
           <Input label="From *" type="date" value={from} onChange={(e) => setFrom(e.target.value)} error={fromError} />
           <Input label="To *" type="date" value={to} onChange={(e) => setTo(e.target.value)} error={toError} />
           <Segmented options={BENEFICIARY_TYPES} value={beneficiaryType} onChange={onBeneficiaryTypeChange} size="sm" />
-          {beneficiaryType !== 'ALL' && (
-            <SearchableSelect
-              key={beneficiaryType} // fresh state when switching dealer / correspondent
-              label={beneficiaryType === 'DEALER' ? 'Dealer' : 'Beneficiary correspondent'}
-              value={beneficiary}
-              onChange={setBeneficiary}
-              fetcher={searchBeneficiaries}
-              getOptionLabel={byName}
-              getOptionValue={byId}
-              placeholder={beneficiaryType === 'DEALER' ? 'All dealers' : 'All correspondents'}
-              width={200}
-            />
-          )}
+          <SearchableSelect
+            key={beneficiaryType} // fresh state when switching dealer / correspondent
+            label={beneficiaryType === 'DEALER' ? 'Dealer' : 'Correspondent'}
+            value={beneficiary}
+            onChange={setBeneficiary}
+            fetcher={searchBeneficiaries}
+            getOptionLabel={byName}
+            getOptionValue={byId}
+            placeholder={beneficiaryType === 'DEALER' ? 'All dealers' : 'All correspondents'}
+            width={200}
+          />
         </div>
       }
       emptyTitle={datesValid ? 'No commission records for this period' : 'Choose a date range'}

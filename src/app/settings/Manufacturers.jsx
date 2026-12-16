@@ -13,11 +13,15 @@ import FactoryApi from '../../api/FactoryApi.ts'
 import { Dropdown } from '../Dropdown.jsx'
 import { MANUFACTURER_BULK_FIELDS, MANUFACTURER_BULK_HINT, validateManufacturerRow, importManufacturers } from '../manufacturerBulk.js'
 import Loader from '../../ds/components/core/Loader.jsx'
+import { ExportButton } from '../../ds/components/data/ExportButton.jsx'
+import { useTableExport } from '../useTableExport.js'
+import { validateEmail } from '../validators.js'
 
+// Edit dialog fields. The backend has no manufacturer update endpoint yet, so
+// edits are saved in this browser only (see the dialog title).
 const FIELDS = [
   { key: 'name', label: 'Manufacturer name', placeholder: 'Dangote Sugar Refinery' },
   { key: 'country', label: 'Country', placeholder: 'Nigeria' },
-  { key: 'code', label: 'Code', placeholder: 'Man100' },
   { key: 'produces', label: 'What they produce', placeholder: 'Refined sugar' },
   { key: 'contact', label: 'Contact person', placeholder: 'A. Bello' },
   { key: 'phone', label: 'Phone', placeholder: '+234 …' },
@@ -43,7 +47,6 @@ export default function Manufacturers({ leaf, moduleLabel, parentLabel }) {
   const [editing, setEditing] = useState(null)
 
   const [name, setName] = useState('')
-  const [code, setCode] = useState('')
   const [country, setCountry] = useState('')
   const [contact, setContact] = useState('')
   const [phone, setPhone] = useState('')
@@ -68,7 +71,8 @@ const submit = async () => {
   if (!cleanCountry) newErrors.country = 'Country is required'
   if (!cleanProduces) newErrors.produces = 'What they produce is required'
   if (!cleanPhone) newErrors.phone = 'Phone is required'
-  if (!cleanEmail) newErrors.email = 'Email is required'
+  const emailErr = validateEmail(cleanEmail)
+  if (emailErr) newErrors.email = emailErr
   if (!status) newErrors.status = 'Status is required'
 
   // Stop submission if there are validation errors
@@ -88,9 +92,8 @@ const submit = async () => {
   setLoading(true)
 
   try {
-    await factoryApi.createManufacturer({
+    const res = await factoryApi.createManufacturer({
       name: cleanName,
-      manufacturerCode: code,
       country: cleanCountry,
       contactEmail: cleanEmail,
       phone: cleanPhone,
@@ -99,8 +102,10 @@ const submit = async () => {
     })
 
     addManufacturer({
+      // The server's id and generated code, so the row matches the list on refresh.
+      id: res.data?.id,
+      code: res.data?.manufacturerCode,
       name: cleanName,
-      code,
       country: cleanCountry,
       contact,
       phone: cleanPhone,
@@ -116,7 +121,6 @@ const submit = async () => {
 
     // Clear form
     setName('')
-    setCode('')
     setCountry('')
     setContact('')
     setPhone('')
@@ -161,6 +165,7 @@ const submit = async () => {
 
   const columns = [
     { key: 'name', label: 'Manufacturer', width: 220 },
+    { key: 'code', label: 'Code', width: 120 },
     { key: 'country', label: 'Country', width: 150 },
     { key: 'produces', label: 'Produces', width: 220 },
     { key: 'contact', label: 'Contact person', width: 170 },
@@ -171,11 +176,12 @@ const submit = async () => {
 
   const rows = manufacturers.map((m) => ({
     name: m.name,
+    code: m.code || '—',
     country: m.country || '—',
     produces: m.produces || '—',
     contact: m.contact || '—',
     phone: m.phone || '—',
-    created: fmtDate(new Date(m.createdAt).toISOString()),
+    created: m.createdAt ? fmtDate(new Date(m.createdAt).toISOString()) : '—',
     actions: (
       <div style={{ display: 'flex', gap: 6 }}>
         <Button variant="ghost" size="sm" iconLeft="pencil" onClick={() => setEditing(m)}>Edit</Button>
@@ -183,6 +189,8 @@ const submit = async () => {
       </div>
     ),
   })).reverse()
+
+  const exportManufacturers = useTableExport({ columns, rows, title: 'Manufacturers', emptyHint: 'Register a manufacturer first.' })
 
   return (
     <Page wide>
@@ -201,7 +209,7 @@ const submit = async () => {
         </Callout>
       )}
 
-      <Panel title="Add a manufacturer" description="Name is required; everything else is for traceability and recall.">
+      <Panel title="Add a manufacturer" description="Name, country, products, phone and email are required. The manufacturer code is generated automatically.">
         <FieldSet columns={3}>
           <Input label="Manufacturer name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Dangote Sugar Refinery" error={errors.name} />
           <Input label="Country"  value={country} onChange={(e) => setCountry(e.target.value)} placeholder="e.g. Nigeria" error={errors.country} />
@@ -220,7 +228,11 @@ const submit = async () => {
         </div>}
       </Panel>
 
-      <Panel title="Registered manufacturers" padding={manufacturers.length ? 0 : 20}>
+      <Panel
+        title="Registered manufacturers"
+        padding={manufacturers.length ? 0 : 20}
+        actions={<ExportButton onExport={exportManufacturers} disabled={!manufacturers.length} />}
+      >
         {manufacturers.length === 0 ? (
           <EmptyState
             compact
@@ -240,7 +252,7 @@ const submit = async () => {
         entityLabelPlural="manufacturers"
         fields={MANUFACTURER_BULK_FIELDS}
         hint={MANUFACTURER_BULK_HINT}
-        validateRow={(r) => validateManufacturerRow(r, manufacturers)}
+        validateRow={validateManufacturerRow}
         existingNames={manufacturers.map((m) => m.name)}
         onImport={importAll}
       />
@@ -249,6 +261,7 @@ const submit = async () => {
         open={!!editing}
         onClose={() => setEditing(null)}
         entityLabel="manufacturer"
+        note="Changes are saved on this device only — the server does not accept manufacturer edits yet."
         fields={FIELDS}
         record={editing}
         existingNames={manufacturers.map((m) => m.name)}

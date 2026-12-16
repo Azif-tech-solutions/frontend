@@ -24,13 +24,13 @@ export default function StockRefillRaw({ leaf, moduleLabel, parentLabel, onNavig
   const {
     showToast, user, company, units, categories, factories,
     suppliers, manufacturers,
-    refills, postRefill, refillDrafts, saveDraft, deleteDraft,
+    refills, postRefill, refillDrafts, saveDraft, deleteDraft, activeFactory,
   } = useStore()
   const recentDeliveries = []
 
   // Opened from Saved Drafts: start on the factory / supplier / manufacturer the draft was saved against.
   const openedDraft = draftId && refillDrafts.find((d) => d.id === draftId)
-  const [factoryId, setFactoryId] = useState(() => openedDraft?.factoryId || '')
+  const [factoryId, setFactoryId] = useState(() => openedDraft?.factoryId || activeFactory?.id || '')
   const [supplierId, setSupplierId] = useState(() => openedDraft?.supplierId || '')
   const [manufacturerId, setManufacturerId] = useState(() => openedDraft?.manufacturerId || '')
   const [items, setItems] = useState([]) // this factory's raw materials, in the store's product shape

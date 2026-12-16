@@ -28,7 +28,7 @@ const pageRows = (res) => {
 const errMsg = (e) => e?.message || 'Something went wrong'
 
 export default function SpecialProduction({ leaf, moduleLabel, parentLabel }) {
-  const { factories, showToast, specialProductionRuns, overrideRecentSpecialProductionRuns } = useStore()
+  const { factories, showToast, specialProductionRuns, overrideRecentSpecialProductionRuns, activeFactory } = useStore()
 
   const [role, setRole] = useState('restricted')
   const canSeeCost = role === 'mgmt'
@@ -41,7 +41,7 @@ export default function SpecialProduction({ leaf, moduleLabel, parentLabel }) {
   const [savingClient, setSavingClient] = useState(false)
 
   // ── run details ──
-  const [factoryId, setFactoryId] = useState('')
+  const [factoryId, setFactoryId] = useState(() => activeFactory?.id || '') // factory view starts on its factory
   const [targetId, setTargetId] = useState('')
   const [description, setDescription] = useState('')
   const [produced, setProduced] = useState('')

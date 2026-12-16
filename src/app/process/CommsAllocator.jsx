@@ -171,9 +171,11 @@ import { useStore } from '../store.jsx'
 import { fmt, fmtDate, money } from '../utils.js'
 import CommunicationApi from '../../api/CommunicationApi.js'
 import ShowroomApi from '../../api/ShowroomApi.js'
+import AccountApi from '../../api/AccountApi.js'
 
 const communicationApi = new CommunicationApi()
 const showroomApi = new ShowroomApi()
+const accountApi = new AccountApi()
 
 const PAGE_SIZE = 20
 const PAYMENTS_PAGE_SIZE = 100
@@ -188,6 +190,43 @@ const PAY_METHODS = [
   { value: 'CASH', label: 'Cash' },
   { value: 'WALLET', label: 'Wallet' },
 ]
+
+/** Bank and cash accounts a commission can be paid from, as Select options. */
+function usePayingAccounts() {
+  const [bank, setBank] = useState([])
+  const [cash, setCash] = useState([])
+  useEffect(() => {
+    let cancelled = false
+    accountApi
+      .listBankAccounts({})
+      .then((res) => {
+        if (cancelled) return
+        const list = Array.isArray(res?.data) ? res.data : res?.data?.items || []
+        setBank(list.map((a) => ({
+          value: a.id,
+          label: `${a.code ? `${a.code} · ` : ''}${a.bankName || a.accountName || 'Bank account'} ${a.accountNumberMasked || ''}`.trim(),
+        })))
+      })
+      .catch(() => {})
+    accountApi
+      .listCashAccounts({})
+      .then((res) => {
+        if (cancelled) return
+        const list = Array.isArray(res?.data) ? res.data : res?.data?.items || []
+        setCash(list.map((a) => ({
+          value: a.id,
+          label: `${a.code ? `${a.code} · ` : ''}${a.name || 'Cash account'}${a.location?.name ? ` (${a.location.name})` : ''}`,
+        })))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  return { bank, cash }
+}
+
+/** The account the money leaves from must be named for bank and cash payments. */
+const accountMissing = (method, bankId, cashId) =>
+  (method === 'BANK' && !bankId) || (method === 'CASH' && !cashId)
 
 const VIEWS = [
   { value: 'beneficiary', label: 'By beneficiary' },
@@ -393,6 +432,9 @@ function RunDetail({ crumbs, runId, onBack }) {
   const [approveTotal, setApproveTotal] = useState('')
   const [payAllOpen, setPayAllOpen] = useState(false)
   const [payAllMethod, setPayAllMethod] = useState('BANK')
+  const [payAllBankId, setPayAllBankId] = useState('')
+  const [payAllCashId, setPayAllCashId] = useState('')
+  const accounts = usePayingAccounts()
 
   // per-beneficiary pay dialog
   const [payRow, setPayRow] = useState(null) // the beneficiary row
@@ -499,7 +541,10 @@ function RunDetail({ crumbs, runId, onBack }) {
   async function doPayAll() {
     setBusy(true)
     try {
-      await communicationApi.payAll_AllocationRunPayment(runId, { method: payAllMethod })
+      const body = { method: payAllMethod }
+      if (payAllMethod === 'BANK') body.bankAccountId = payAllBankId
+      if (payAllMethod === 'CASH') body.cashAccountId = payAllCashId
+      await communicationApi.payAll_AllocationRunPayment(runId, body)
       showToast('Payments issued', 'Every outstanding beneficiary has been paid.')
       setPayAllOpen(false)
       await Promise.all([load(), loadPayments()])
@@ -538,12 +583,8 @@ function RunDetail({ crumbs, runId, onBack }) {
         paidVia: payPaidVia.trim(),
         note: payNote.trim(),
       }
-      if (payMethod === 'BANK' && payBankAccountId.trim()) {
-        credentials.bankAccountId = payBankAccountId.trim()
-      }
-      if (payMethod === 'CASH' && payCashAccountId.trim()) {
-        credentials.cashAccountId = payCashAccountId.trim()
-      }
+      if (payMethod === 'BANK') credentials.bankAccountId = payBankAccountId
+      if (payMethod === 'CASH') credentials.cashAccountId = payCashAccountId
 
       await communicationApi.createAllocationRunPayment(credentials)
       showToast(
@@ -564,7 +605,8 @@ function RunDetail({ crumbs, runId, onBack }) {
     const n = Number(payAmount)
     if (!(n > 0)) return 'Enter an amount greater than zero'
     if (n > (Number(payRow.outstanding) || 0)) return 'Amount exceeds the outstanding balance'
-    if (!payPaidVia.trim()) return 'Say how the payment was made (e.g. bank + reference)'
+    if (payMethod === 'BANK' && !payBankAccountId) return 'Choose the bank account the money is paid from'
+    if (payMethod === 'CASH' && !payCashAccountId) return 'Choose the cash account the money is paid from'
     return ''
   })()
 
@@ -868,6 +910,8 @@ function RunDetail({ crumbs, runId, onBack }) {
                 iconLeft="banknote"
                 onClick={() => {
                   setPayAllMethod('BANK')
+                  setPayAllBankId('')
+                  setPayAllCashId('')
                   setPayAllOpen(true)
                 }}
               >
@@ -1042,7 +1086,7 @@ function RunDetail({ crumbs, runId, onBack }) {
             <Button variant="secondary" onClick={() => setPayAllOpen(false)}>
               Not yet
             </Button>
-            <Button onClick={doPayAll}>Pay all</Button>
+            <Button onClick={doPayAll} disabled={accountMissing(payAllMethod, payAllBankId, payAllCashId)}>Pay all</Button>
           </>
         }
       >
@@ -1056,6 +1100,29 @@ function RunDetail({ crumbs, runId, onBack }) {
             value={payAllMethod}
             onChange={(v) => setPayAllMethod(val(v))}
           />
+          {payAllMethod === 'BANK' && (
+            <Select
+              label="Paid from bank account *"
+              options={accounts.bank}
+              value={payAllBankId}
+              onChange={(v) => setPayAllBankId(val(v))}
+              placeholder={accounts.bank.length ? 'Choose a bank account' : 'No bank accounts found'}
+            />
+          )}
+          {payAllMethod === 'CASH' && (
+            <Select
+              label="Paid from cash account *"
+              options={accounts.cash}
+              value={payAllCashId}
+              onChange={(v) => setPayAllCashId(val(v))}
+              placeholder={accounts.cash.length ? 'Choose a cash account' : 'No cash accounts found'}
+            />
+          )}
+          {payAllMethod === 'WALLET' && (
+            <div style={{ color: 'var(--text-muted)', font: 'var(--type-caption)' }}>
+              Each beneficiary's commission is credited to their wallet.
+            </div>
+          )}
         </div>
       </Dialog>
 
@@ -1131,24 +1198,26 @@ function RunDetail({ crumbs, runId, onBack }) {
             </FieldSet>
 
             {payMethod === 'BANK' && (
-              <Input
-                label="Bank account ID"
+              <Select
+                label="Paid from bank account *"
+                options={accounts.bank}
                 value={payBankAccountId}
-                onChange={(e) => setPayBankAccountId(val(e))}
-                placeholder="Optional — the account debited"
+                onChange={(v) => setPayBankAccountId(val(v))}
+                placeholder={accounts.bank.length ? 'Choose a bank account' : 'No bank accounts found'}
               />
             )}
             {payMethod === 'CASH' && (
-              <Input
-                label="Cash account ID"
+              <Select
+                label="Paid from cash account *"
+                options={accounts.cash}
                 value={payCashAccountId}
-                onChange={(e) => setPayCashAccountId(val(e))}
-                placeholder="Optional — the cash account debited"
+                onChange={(v) => setPayCashAccountId(val(v))}
+                placeholder={accounts.cash.length ? 'Choose a cash account' : 'No cash accounts found'}
               />
             )}
 
             <Input
-              label="Paid via *"
+              label="Paid via / reference"
               value={payPaidVia}
               onChange={(e) => setPayPaidVia(val(e))}
               placeholder="e.g. GTB 0123456789 · teller ref 441"
@@ -1250,7 +1319,7 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
       const res = await communicationApi.listAllocationRuns({
         beneficiaryType,
         page,
-        pageSize: PAGE_SIZE,
+        size: PAGE_SIZE,
       })
       const paged = res.data
       setRows(paged.items || [])

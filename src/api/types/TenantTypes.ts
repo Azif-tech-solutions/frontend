@@ -14,7 +14,8 @@ export interface MemberData{
         id:string;
         code:string;
         name:string;
-    };
+        type?:string;
+    } | null;
     invitedAt:string;
     accessScope:string;
 }
@@ -24,9 +25,9 @@ export interface CreateTenantMemberCredentials {
 //   code: string;
   displayName: string;
   email: string;
-  phone: string;
+  phone?: string;
   roleId: string;
-  locationId: string;//location is basically the factories and showrooms combined so there would be a need to query the 2 different endpoints in their respective api classes
+  locationId?: string;//location is basically the factories and showrooms combined so there would be a need to query the 2 different endpoints in their respective api classes
 }
 
 export interface CreateTenantMemberResponse {
@@ -44,7 +45,7 @@ export interface TenantMemberListResponse {
 }
 
 export interface TenantMemberStatusChangeCredentials {
-    status:"ACTIVE"|"PENDING"|"SUSPENDED";
+    status:"ACTIVE"|"SUSPENDED";
 }
 
 export interface Role {

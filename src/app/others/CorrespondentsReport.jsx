@@ -103,6 +103,7 @@ import { Segmented } from '../../ds/components/navigation/Segmented.jsx'
 import { ReportShell } from '../shells/ReportShell.jsx'
 import { fmt, money, moneyShort } from '../utils.js'
 import { useStore } from '../store.jsx'
+import { PERIOD_OPTIONS, periodRange, matchPeriod } from '../periods.js'
 import ShowroomApi from '../../api/ShowroomApi.js'
 import CustomerApi from '../../api/CustomerApi.js' // listCorrespondents
 import CommunicationsApi from '../../api/CommunicationApi.js' // getCorrespondentsReports
@@ -344,6 +345,12 @@ export default function CorrespondentsReport({ leaf, moduleLabel, parentLabel })
             getOptionValue={correspondentValue}
             placeholder={location ? `In ${locationLabel(location)}` : 'All correspondents'}
             width={220}
+          />
+          <Segmented
+            options={PERIOD_OPTIONS}
+            value={matchPeriod(from, to)}
+            onChange={(k) => { const r = periodRange(k); if (r) { setFrom(r.from); setTo(r.to) } }}
+            size="sm"
           />
           <Input label="From *" type="date" value={from} onChange={(e) => setFrom(e.target.value)} error={fromError} />
           <Input label="To *" type="date" value={to} onChange={(e) => setTo(e.target.value)} error={toError} />

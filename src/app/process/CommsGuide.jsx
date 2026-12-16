@@ -804,6 +804,7 @@ export default function CommsGuide({ leaf, moduleLabel, parentLabel }) {
   const [page, setPage] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
   const [totalItems, setTotalItems] = useState(0)
+  const [summary, setSummary] = useState(null) // whole-list totals from the API
   const [loading, setLoading] = useState(false)
 
   // Filters
@@ -825,7 +826,7 @@ export default function CommsGuide({ leaf, moduleLabel, parentLabel }) {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const q = { beneficiaryType, includeUnrated: true, page, pageSize: PAGE_SIZE }
+      const q = { beneficiaryType, includeUnrated: true, page, size: PAGE_SIZE }
       if (rateTypeFilter) q.rateType = rateTypeFilter
       if (statusFilter) q.status = statusFilter
       if (search) q.q = search
@@ -834,6 +835,7 @@ export default function CommsGuide({ leaf, moduleLabel, parentLabel }) {
       setRows(paged.items || [])
       setTotalPages(paged.totalPages || 0)
       setTotalItems(paged.totalItems || 0)
+      setSummary(paged.summary || null)
     } catch (e) {
       showToast('Could not load commission rates', e.message, true)
     } finally {
@@ -918,7 +920,8 @@ export default function CommsGuide({ leaf, moduleLabel, parentLabel }) {
       align: 'right',
       mono: true,
       render: (r) => {
-        const v = perUnitOf(r.rateType, r.rate, r.sellingPrice)
+        // The server resolves this; fall back to working it out for older responses.
+        const v = r.commissionPerUnit ?? perUnitOf(r.rateType, r.rate, r.sellingPrice)
         return v == null ? '—' : money(v)
       },
     },
@@ -998,17 +1001,32 @@ export default function CommsGuide({ leaf, moduleLabel, parentLabel }) {
             />
           </>
         }
-        stats={[
-          { label: 'Products', value: String(totalItems) },
-          { label: 'Rated (this page)', value: String(rated.length) },
-          {
-            label: 'Not rated (this page)',
-            value: String(unrated),
-            tone: unrated ? 'warning' : undefined,
-            hint: unrated ? 'Earn no commission' : undefined,
-          },
-          { label: 'Average per unit (this page)', value: money(avgPerUnit) },
-        ]}
+        stats={
+          summary
+            ? [
+                // Whole-list figures from the server, not just this page.
+                { label: 'Products', value: String(totalItems) },
+                { label: 'Rated', value: String(summary.productsRated ?? 0), hint: `${summary.activeRates ?? 0} active` },
+                {
+                  label: 'Not rated',
+                  value: String(Math.max(0, totalItems - (summary.productsRated ?? 0))),
+                  tone: totalItems - (summary.productsRated ?? 0) > 0 ? 'warning' : undefined,
+                  hint: 'Earn no commission',
+                },
+                { label: 'Average per unit', value: money(summary.averagePerUnit || 0) },
+              ]
+            : [
+                { label: 'Products', value: String(totalItems) },
+                { label: 'Rated (this page)', value: String(rated.length) },
+                {
+                  label: 'Not rated (this page)',
+                  value: String(unrated),
+                  tone: unrated ? 'warning' : undefined,
+                  hint: unrated ? 'Earn no commission' : undefined,
+                },
+                { label: 'Average per unit (this page)', value: money(avgPerUnit) },
+              ]
+        }
         columns={columns}
         rows={rows}
         onRowClick={(r) => {

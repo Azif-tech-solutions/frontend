@@ -23,7 +23,8 @@ export default class FactoryApi extends BaseApi {
         return {
             ...f,
             id: f.id ?? f.code,
-            createdAt: f.createdAt ?? Date.now(),
+            // The API does not return a creation date yet; keep it unknown rather than invent one.
+            createdAt: f.createdAt ?? null,
         };
     }
     toStoreCategory(f:CreateCategoryCredentials) {
@@ -42,7 +43,7 @@ export default class FactoryApi extends BaseApi {
     email: s.contactEmail,
     phone: s.phone,
     status: 'Active',
-    createdAt: s.createdAt ?? Date.now(),
+    createdAt: s.createdAt ?? null,
     // contact, address and supplies are left out on purpose: the backend
     // doesn't hold them, so there is nothing to convert.
   }}
@@ -59,7 +60,7 @@ export default class FactoryApi extends BaseApi {
     phone: m.phone,
     produces:m.produces,
     status: m.status,
-    createdAt: Date.now(),
+    createdAt: (m as any).createdAt ?? null,
     // contact, address and supplies are left out on purpose: the backend
     // doesn't hold them, so there is nothing to convert.
   }
@@ -109,6 +110,16 @@ export default class FactoryApi extends BaseApi {
       method: "PUT",
       auth: true,
       body: credentials,
+    });
+    return data;
+  }
+
+  /** PUT setup/factories/{id}/status — ACTIVE, PENDING or SUSPENDED. */
+  async changeFactoryStatus(id: string, status: "ACTIVE" | "PENDING" | "SUSPENDED") {
+    const data = await this.request<CreateFactoryResponse>(`setup/factories/${id}/status`, {
+      method: "PUT",
+      auth: true,
+      body: { status },
     });
     return data;
   }

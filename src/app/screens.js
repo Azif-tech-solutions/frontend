@@ -13,6 +13,13 @@ import StockRefillRaw from './factory/StockRefillRaw'
 import CustomerProductHistory from './others/CustomerProductHistory'
 import RefillDrafts from './factory/RefillDrafts'
 import StockRegister from './factory/StockRegister'
+import FactoryHome from './factory/FactoryHome'
+import ShowroomHome from './showroom/ShowroomHome'
+import SalesAnalytics from './cashier/SalesAnalytics'
+import ActivityLog from './audit/ActivityLog'
+import CashierOperations from './audit/CashierOperations'
+import AuditAlerts from './audit/AuditAlerts'
+import IntegrityChecks from './audit/IntegrityChecks'
 import StockCardGP from './factory/StockCardGP'
 import BinCardGP from './factory/BinCardGP'
 import StockBinCard from './factory/StockBinCard'
@@ -149,6 +156,7 @@ export const screens = {
   'f.refill.raw': StockRefillRaw,
   'f.refill.drafts': RefillDrafts,
   'f.register': StockRegister,
+  'f.home': FactoryHome,
 
   // 5.1 Factory — block A2
   'f.cards.stockgp': StockCardGP,
@@ -191,6 +199,7 @@ export const screens = {
   'f.trade.report': TradeReport,
 
   // 5.2 Showroom
+  'sh.home': ShowroomHome,
   's.receive': ReceiveProduct,
   's.direct': StockEntryDirect,
   's.adjust': ShowroomAdjustment,
@@ -227,6 +236,11 @@ export const screens = {
 
   // 5.4 Cashier
   'c.sales.report': SalesReport,
+  'c.sales.analytics': SalesAnalytics,
+  'a.activity': ActivityLog,
+  'a.cashierops': CashierOperations,
+  'a.alerts': AuditAlerts,
+  'a.integrity': IntegrityChecks,
   'c.proforma': ProFormaInvoice,
   'c.waybill': GenerateWaybill,
   'c.sales.management': Sales,

@@ -14,7 +14,6 @@ import { bulkImport } from './bulkImport.js'
  */
 export const MANUFACTURER_BULK_FIELDS = [
   { key: 'name', label: 'Manufacturer name', placeholder: 'Ardova Commodities Ltd' },
-  { key: 'code', label: 'Manufacturer code', placeholder: 'MAN001' },
   { key: 'email', label: 'Email', placeholder: 'sales@manufacturer.com' },
   { key: 'phone', label: 'Phone', placeholder: '+234 800 000 0000' },
   { key: 'country', label: 'Country', placeholder: 'Nigeria' },
@@ -22,17 +21,13 @@ export const MANUFACTURER_BULK_FIELDS = [
   { key: 'status', label: 'Status', placeholder: 'Active' },
 ]
 
-export const MANUFACTURER_BULK_HINT = 'All four columns are required.'
+export const MANUFACTURER_BULK_HINT = 'Name, email and phone are required. Manufacturer codes are generated automatically.'
 
 /**
  * Returns a message if the row can't be imported, or '' if it's fine.
  * The name (first column) is already checked by the dialog itself.
  */
-export function validateManufacturerRow(r, existingManufacturers = []) {
-  if (!r.code) return 'Manufacturer code is required'
-  if (existingManufacturers.some((m) => (m.code || '').toLowerCase() === r.code.toLowerCase())) {
-    return 'Code already in use — skipped'
-  }
+export function validateManufacturerRow(r) {
   if (!r.email) return 'Email is required'
   if (!r.phone) return 'Phone number is required'
   return ''
@@ -41,7 +36,6 @@ export function validateManufacturerRow(r, existingManufacturers = []) {
 /** Turn a pasted row into the body the API expects. */
 export function toManufacturerPayload(r) {
   return {
-    manufacturerCode: r.code,
     name: r.name,
     country: r.country,
     contactEmail: r.email,

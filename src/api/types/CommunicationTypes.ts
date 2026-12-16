@@ -354,14 +354,15 @@ export interface CorrespondentCustomer {
 }
 
 
+// GET /communication/reports/commissions takes only these filters.
 export interface GetCommissionsReportCredentials{
-  locationId: string;
   from:string;
   to:string;
-  correspondentId: string;
-  beneficiaryType: "DEALER" | "CORRESPONDENT";
-  beneficiaryId: string;//THE ID OF THE CORRESPONDENT OR DEALER
-  
+  beneficiaryType?: "DEALER" | "CORRESPONDENT"; // server default: CORRESPONDENT
+  beneficiaryId?: string;//THE ID OF THE CORRESPONDENT OR DEALER
+  status?: string;
+  page?: number;
+  size?: number;
 }
 
 

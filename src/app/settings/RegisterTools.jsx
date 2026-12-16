@@ -209,7 +209,7 @@ export function BulkUploadDialog({ open, onClose, entityLabel, entityLabelPlural
 //   showIf: (values) => boolean  (field only shows, and is only checked, when true)
 //   validate: (value, values) => string | undefined   (return a message to block saving)
 
-export function EditRecordDialog({ open, onClose, entityLabel, fields, record, existingNames, onSave }) {
+export function EditRecordDialog({ open, onClose, entityLabel, fields, record, existingNames, onSave, note }) {
   const [draft, setDraft] = useState(null)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
@@ -279,6 +279,11 @@ export function EditRecordDialog({ open, onClose, entityLabel, fields, record, e
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {note && (
+          <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)', background: 'var(--surface-sunken)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)', padding: '9px 11px', lineHeight: 1.5 }}>
+            {note}
+          </div>
+        )}
         {fields.filter(isVisible).map((f, i) => {
           if (f.type === 'select') {
             return (

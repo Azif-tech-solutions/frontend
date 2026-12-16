@@ -1,6 +1,7 @@
 //store.jsx
 import { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { BaseApi } from '../api/config'
+import AuthApi from '../api/AuthApi'
 // Company / branches / factories / stock data layer.
 // Persisted to localStorage so state survives a refresh. No backend yet.
 
@@ -18,6 +19,9 @@ const emptyState = {
   company: { name: '', address: '', phone: '',email:'',taxRegistrationNumber:'',onboarded: false },
   branches: [],
   factories: [],
+  // The factory the user is working inside (factory view), or null for the whole company.
+  activeFactory: null,
+  activeShowroom: null,
   finishedFieldTemplate: [],
   products: [],
   stockEntries: [],
@@ -40,6 +44,23 @@ function loadState() {
   } catch { /* ignore */ }
   return emptyState
 }
+
+/**
+ * Replace a list with what the server returned, but keep the fields only this
+ * browser knows (the backend does not store them yet) from the matching old row.
+ */
+function mergeLocal(prev, incoming, keys) {
+  const byId = new Map((prev || []).map((r) => [r.id, r]))
+  return (incoming || []).map((r) => {
+    const old = byId.get(r.id)
+    if (!old) return r
+    const kept = {}
+    for (const k of keys) if ((r[k] == null || r[k] === '') && old[k] != null && old[k] !== '') kept[k] = old[k]
+    return { ...r, ...kept }
+  })
+}
+
+const authApi = new AuthApi()
 
 const Ctx = createContext(null)
 // eslint-disable-next-line react-refresh/only-export-components -- context hook lives alongside its Provider
@@ -89,7 +110,7 @@ export function StoreProvider({ children }) {
   const signIn = useCallback(({ email,userId,tenantId }) => {
     setData((d) => ({ ...d, loggedIn: true, user: { ...d.user, email: email.trim(), userId, tenantId } }))
   }, [])
-  const logout = useCallback(() => setData((d) => ({ ...d, loggedIn: false })), [])
+  const logout = useCallback(() => setData((d) => ({ ...d, loggedIn: false, activeFactory: null, activeShowroom: null })), [])
 
   useEffect(() => {
     BaseApi.onSessionExpired = () => {
@@ -230,7 +251,8 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
   }, [])
 
    const overrideSuppliers = useCallback((suppliers) => {
-    setData((d) => ({ ...d, suppliers: suppliers }))
+    // contact, address and supplies are kept locally — the backend has no fields for them yet.
+    setData((d) => ({ ...d, suppliers: mergeLocal(d.suppliers, suppliers, ['contact', 'address', 'supplies', 'createdAt']) }))
   }, [])
 
   const updateSupplier = useCallback((id, patch) => {
@@ -245,7 +267,9 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
   const addManufacturer = useCallback((info) => {
     const manufacturer = {
       id: info.id,
+      code: info.code || '',
       name: (info.name || '').trim(),
+      status: info.status || 'ACTIVE',
       country: (info.country || '').trim(),
       contact: (info.contact || '').trim(),
       phone: (info.phone || '').trim(),
@@ -266,7 +290,8 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
   }, [])
 
      const overrideManufacturers = useCallback((manufacturers) => {
-    setData((d) => ({ ...d, manufacturers: manufacturers }))
+    // contact is kept locally — the backend has no field for it yet.
+    setData((d) => ({ ...d, manufacturers: mergeLocal(d.manufacturers, manufacturers, ['contact', 'createdAt']) }))
   }, [])
 
 
@@ -342,7 +367,47 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
   }, [])
 
   const overrideFactories = useCallback((factories) => {
-    setData((d) => ({ ...d, factories: factories }))
+    setData((d) => {
+      // Inside a showroom the server returns no factories; keep the stored list.
+      if (d.activeShowroom) return d
+      const merged = mergeLocal(d.factories, factories, ['createdAt'])
+      if (!d.activeFactory) return { ...d, factories: merged }
+      // Inside a factory the server only returns that factory; update it without
+      // dropping the others, so the full list is still there after leaving.
+      const byId = new Map(merged.map((f) => [f.id, f]))
+      const kept = d.factories.map((f) => byId.get(f.id) || f)
+      const added = merged.filter((f) => !d.factories.some((x) => x.id === f.id))
+      return { ...d, factories: [...kept, ...added] }
+    })
+  }, [])
+
+  /**
+   * Factory view. Switches the backend session into one factory (every list,
+   * report and write is then confined to it) and narrows `factories` to that one.
+   */
+  const enterFactory = useCallback(async (factory) => {
+    await authApi.switchLocation(factory.id)
+    setData((d) => ({ ...d, activeShowroom: null, activeFactory: { id: factory.id, name: factory.name, code: factory.code || '' } }))
+  }, [])
+
+  /**
+   * Showroom view. Same idea as the factory view: the session is switched into
+   * one showroom, so the backend returns only that showroom's data and every
+   * showroom picker offers just this one.
+   */
+  const enterShowroom = useCallback(async (showroom) => {
+    await authApi.switchLocation(showroom.id)
+    setData((d) => ({ ...d, activeFactory: null, activeShowroom: { id: showroom.id, name: showroom.name, code: showroom.code || '' } }))
+  }, [])
+
+  /** Back to the whole company, from either a factory or a showroom. */
+  const exitLocation = useCallback(async () => {
+    try {
+      await authApi.switchLocation(null)
+    } finally {
+      // Leave the view even if the call failed; the next sign-in resets scope anyway.
+      setData((d) => ({ ...d, activeFactory: null, activeShowroom: null }))
+    }
   }, [])
 
   const updateFactory = useCallback((id, patch) => {
@@ -417,8 +482,17 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
     return entryDate
   }, [])
 
+  // In factory view every screen sees only the active factory, so factory pickers
+  // lock to it without each screen knowing about factory mode.
+  const scopedFactories = data.activeFactory
+    ? data.factories.filter((f) => f.id === data.activeFactory.id)
+    : data.factories
+
   const value = {
     ...data,
+    factories: scopedFactories,
+    allFactories: data.factories,
+    enterFactory, enterShowroom, exitLocation, exitFactory: exitLocation,
     toast, showToast, clearToast,
     peekRef, issueRef, overrideCategories,
     signUp, signIn, logout,overrideUnits,

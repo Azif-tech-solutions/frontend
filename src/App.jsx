@@ -2,6 +2,7 @@ import { useState, useCallback,useEffect } from 'react'
 import { Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { useStore } from './app/store.jsx'
 import { IconButton } from './ds/components/core/IconButton.jsx'
+import { Icon } from './ds/components/core/Icon.jsx'
 import SignIn from './app/SignIn'
 import SignUp from './app/SignUp'
 import Onboarding from './app/Onboarding'
@@ -28,10 +29,11 @@ const authApi=new AuthApi()
 const factoryApi=new FactoryApi()
 const settingsApi=new SettingsApi()
 /** URL → the same three values the old useState calls held. */
-function resolveRoute(pathname, state, navById) {
+function resolveRoute(pathname, state, navById, homeId = 'overview') {
   const params = state?.params || {}
   const segs = pathname.split('/').filter(Boolean)
-  if (!segs.length) return { activeId: 'overview', offNavLeaf: null, params, param: undefined }
+  // "/" is the company overview, or the factory's own home inside the factory view.
+  if (!segs.length) return { activeId: homeId, offNavLeaf: null, params, param: undefined }
 
   const [first, second, third, ...rest] = segs
   if (rest.length) return null
@@ -50,7 +52,7 @@ function resolveRoute(pathname, state, navById) {
 }
 
 export default function App() {
-  const { loggedIn, company,updateCompany,overrideFactories } = useStore()
+  const { loggedIn, company, updateCompany, overrideFactories, activeFactory, activeShowroom, exitLocation, showToast } = useStore()
   const [profileChecked, setProfileChecked] = useState(false)
   const { navById, moduleById, parentLabelById } = useNav()
   const routerNavigate = useNavigate()
@@ -117,22 +119,37 @@ useEffect(() => {
 
   return () => { cancelled = true }
 }, [loggedIn, profileRetrieved, overrideFactories])
+  const homeId = activeFactory ? 'f.home' : activeShowroom ? 'sh.home' : 'overview'
+  const activeLocation = activeFactory || activeShowroom
   const navigate = useCallback((target) => {
-  const id = target.id ?? 'overview'
+  const id = target.id ?? homeId
   const inNav = !!navById[id]
-  const base = id === 'overview'
+  const base = id === homeId
     ? '/'
     : inNav
       ? `/${id}`
       : `/view/${encodeURIComponent(target.view ?? id)}`
-  const suffix = id !== 'overview' && target.param != null
+  const suffix = id !== homeId && target.param != null
     ? `/${encodeURIComponent(String(target.param))}`
     : ''
   routerNavigate(base + suffix, {
     state: { params: toPlain(target.params) || {}, leaf: inNav ? null : toPlain(target) },
   })
   setNavOpen(false)
-}, [routerNavigate, navById])
+}, [routerNavigate, navById, homeId])
+
+  // Leave the factory or showroom view: back to the whole company and its overview.
+  const leaveLocation = useCallback(async () => {
+    try {
+      await exitLocation()
+      // Lists loaded inside a factory only held that factory; reload the full set.
+      const { data } = await factoryApi.listFactories()
+      overrideFactories((data || []).map(factoryApi.toStoreFactory))
+    } catch (error) {
+      showToast('Could not switch back to the whole company', error.message, true)
+    }
+    routerNavigate('/', { state: { params: {}, leaf: null } })
+  }, [exitLocation, showToast, routerNavigate, overrideFactories])
 
   // ── Auth gate (all hooks are above, so early returns are safe) ──
   if (!loggedIn) {
@@ -151,7 +168,7 @@ useEffect(() => {
   // if (!company.onboarded) return <><Onboarding /><Toast /></>
 
   // const route = resolveRoute(pathname, state)
-   const route = resolveRoute(pathname, state, navById)
+   const route = resolveRoute(pathname, state, navById, homeId)
   if (!route) return <Navigate to="/" replace />
 const { activeId, offNavLeaf, params, param } = route
   // const { activeId, offNavLeaf, params } = route
@@ -168,13 +185,21 @@ const { activeId, offNavLeaf, params, param } = route
         <IconButton className="app-hamburger" icon="menu" label="Toggle menu" onClick={() => setNavOpen((v) => !v)} style={{ display: 'none' }} />
         <span style={{ display: 'grid', placeItems: 'center', width: 28, height: 28, borderRadius: 'var(--radius-md)', background: 'var(--brand)', color: '#fff', flex: '0 0 auto', font: 'var(--fw-bold) var(--text-2xs)/1 var(--font-mono)' }}>{initials(company.name)}</span>
         <span style={{ font: 'var(--fw-bold) var(--text-md)/1 var(--font-ui)', letterSpacing: 'var(--ls-tight)', color: 'var(--text-strong)', whiteSpace: 'nowrap' }}>{company.name || 'Company'}</span>
+        {activeLocation && (
+          <>
+            <Icon name="chevron-right" size={14} color="var(--text-subtle)" />
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, font: 'var(--fw-bold) var(--text-md)/1 var(--font-ui)', color: 'var(--brand)', whiteSpace: 'nowrap' }}>
+              <Icon name={activeFactory ? 'factory' : 'store'} size={15} /> {activeLocation.name}
+            </span>
+          </>
+        )}
         <span style={{ width: 1, height: 18, background: 'var(--border-default)', flex: '0 0 auto' }} />
         <span style={{ font: 'var(--fw-semibold) var(--text-md)/1 var(--font-ui)', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{leaf?.label}</span>
       </div>
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <div className={`app-scrim ${navOpen ? 'open' : ''}`} onClick={() => setNavOpen(false)} />
-        <Sidebar activeId={activeId} onNavigate={navigate} open={navOpen} />
+        <Sidebar activeId={activeId} onNavigate={navigate} open={navOpen} onExitLocation={leaveLocation} />
         <main style={{ flex: 1, minWidth: 0, overflow: 'auto', background: 'var(--surface-sunken)' }}>
          {Screen
           ? <Screen

@@ -144,6 +144,7 @@ async listAllocationRuns(params:ListAllocationRunsCredentials) {
     //create a new allocation run payment
     const data = await this.request<CreateAllocationRunPaymentResponse>("/payments", {
       method: "POST",
+      auth: true,
       body: credentials,
     });
     return data;
@@ -170,7 +171,8 @@ async reverseAllocationRunPayment(id:string,reason:string) {
 }
 async payAll_AllocationRunPayment(id:string,credentials:PayAll_AllocationRunPaymentCredentials){
     //pay all every beneficiary's outstanding in a run
-    const data = await this.request<PayAll_AllocationRunPaymentResponse>(`/payments/${id}/payAll`, {
+    // POST /runs/{id}/pay-all (id is the run's id)
+    const data = await this.request<PayAll_AllocationRunPaymentResponse>(`/runs/${id}/pay-all`, {
       method: "POST",
       auth: true,
       body: credentials,

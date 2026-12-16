@@ -402,4 +402,17 @@ export default class CashierApi extends BaseApi {
     });
     return data;
   }
+
+  /** GET /cashier/reports/pending-supply — completed sales with goods still owed (oldest first). */
+  async getPendingSupply(q: {
+    invoice?: string; customerId?: string; status?: string; locationId?: string;
+    from?: string; to?: string; page?: number; size?: number;
+  }) {
+    return this.request<any>("/reports/pending-supply", { method: "GET", auth: true, query: q });
+  }
+
+  /** GET /cashier/supply/lookup?ref= — what is still owed on one sale or invoice (TXN or INV number). */
+  async lookupSupply(ref: string) {
+    return this.request<any>("/supply/lookup", { method: "GET", auth: true, query: { ref } });
+  }
 }

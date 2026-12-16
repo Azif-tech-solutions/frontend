@@ -149,7 +149,7 @@ export default class HistoryApi extends BaseApi {
   }
   async getWalletWithdrawalHistory(request: any) {
     //get wallet withdrawal history
-    return this.request<GetWalletWithdrawalHistoryResponse>("/history/wallet-withdrawals", {
+    return this.request<GetWalletWithdrawalHistoryResponse>("/wallet-withdrawals", {
       method: "GET",
       auth: true,
       query: request,
@@ -157,7 +157,7 @@ export default class HistoryApi extends BaseApi {
   }
   async getWalletWithdrawalHistoryFilters() {
     //get wallet withdrawal history filters for the actual history endpoint INTERFACE NOT DONT YET IMPLEMENTED
-    return this.request<any>("/history/wallet-withdrawals/filters", {
+    return this.request<any>("/wallet-withdrawals/filters", {
       method: "GET",
       auth: true,
       // query: request,
@@ -165,7 +165,7 @@ export default class HistoryApi extends BaseApi {
   }
   async getStockMovementHistory(request: any) {
     //get stock movement history
-    return this.request<GetStockMovementHistoryResponse>("/history/stock-movements", {
+    return this.request<GetStockMovementHistoryResponse>("/stock-movements", {
       method: "GET",
       auth: true,
       query: request,
@@ -173,7 +173,7 @@ export default class HistoryApi extends BaseApi {
   }
   async getStockMovementHistoryFilters() {
     //get stock movement history filters for the actual history endpoint INTERFACE NOT DONT YET IMPLEMENTED
-    return this.request<any>("/history/stock-movements/filters", {
+    return this.request<any>("/stock-movements/filters", {
       method: "GET",
       auth: true,
       // query: request,
@@ -182,7 +182,7 @@ export default class HistoryApi extends BaseApi {
 
   async getExpensesHistory(request: GetExpensesHistoryCredentials) {
     //get expenses history by invoice
-    return this.request<GetExpensesHistoryResponse>("/history/expenses", {
+    return this.request<GetExpensesHistoryResponse>("/expenses", {
       method: "GET",
       auth: true,
       query: request,
@@ -190,14 +190,14 @@ export default class HistoryApi extends BaseApi {
   }
   async getViolationDetailed(id: string) {
     //get violation detailed with investigation trail
-    return this.request<GetViolationDetailedResponse>(`/history/violations/${id}`, {
+    return this.request<GetViolationDetailedResponse>(`/violations/${id}`, {
       method: "GET",
       auth: true,
     });
   }
   async editViolation(id: string, request: EditViolationCredentials) {
     //edit severity or amount while under investigation
-    return this.request<EditViolationResponse>(`/history/violations/${id}`, {
+    return this.request<EditViolationResponse>(`/violations/${id}`, {
       method: "PUT",
       auth: true,
       body: request,
@@ -205,7 +205,7 @@ export default class HistoryApi extends BaseApi {
   }
   async listViolations(request: any) {
     //list all violations
-    return this.request<ListViolationsResponse>("/history/violations", {
+    return this.request<ListViolationsResponse>("/violations", {
       method: "GET",
       auth: true,
       query: request,
@@ -213,7 +213,7 @@ export default class HistoryApi extends BaseApi {
   }
   async raiseViolation(request: RaiseViolationCredentials) {
     //raise a violation against a memeber of staff
-    return this.request<RaiseViolationResponse>("/history/violations", {
+    return this.request<RaiseViolationResponse>("/violations", {
       method: "POST",
       auth: true,
       body: request,
@@ -221,7 +221,7 @@ export default class HistoryApi extends BaseApi {
   }
   async reopenViolation(id: string, request: ReopenViolationCredentials) {
     //reopen a violation
-    return this.request<ReopenViolationResponse>(`/history/violations/${id}/reopen`, {
+    return this.request<ReopenViolationResponse>(`/violations/${id}/reopen`, {
       method: "POST",
       auth: true,
       body: request,
@@ -229,7 +229,7 @@ export default class HistoryApi extends BaseApi {
   }
   async addNoteViolation(id: string, request: AddNoteToViolationCredentials) {
     //add a note to the violation investigation trail
-    return this.request<AddNoteToViolationResponse>(`/history/violations/${id}/notes`, {
+    return this.request<AddNoteToViolationResponse>(`/violations/${id}/notes`, {
       method: "POST",
       auth: true,
       body: request,
@@ -237,7 +237,7 @@ export default class HistoryApi extends BaseApi {
   }
   async concludeViolation(id: string, request: ConcludeViolationCredentials) {
     //conclude a violation investigation
-    return this.request<ConcludeViolationResponse>(`/history/violations/${id}/conclude`, {
+    return this.request<ConcludeViolationResponse>(`/violations/${id}/conclude`, {
       method: "POST",
       auth: true,
       body: request,
@@ -245,7 +245,7 @@ export default class HistoryApi extends BaseApi {
   }
   async openViolationRecordFromAlert(id:string,request: OpenViolationRecordFromAlertCredentials) {
     //open a violation record from alert
-    return this.request<OpenViolationRecordFromAlertResponse>(`/history/audit-alerts/${id}/open-record`, {
+    return this.request<OpenViolationRecordFromAlertResponse>(`/audit-alerts/${id}/open-record`, {
       method: "POST",
       auth: true,
       body: request,
@@ -253,7 +253,7 @@ export default class HistoryApi extends BaseApi {
   }
   async dismissAlert(id:string,request: DismissAlertCredentials) {
     //dismiss an alert record
-    return this.request<DismissAlertResponse>(`/history/audit-alerts/${id}/dismiss`, {
+    return this.request<DismissAlertResponse>(`/audit-alerts/${id}/dismiss`, {
       method: "POST",
       auth: true,
       body: request,
@@ -261,21 +261,21 @@ export default class HistoryApi extends BaseApi {
   }
   async getStaffViolationsRecords(userId: string) {
     //get staff violations records with investigation trail and stats
-    return this.request<RetrieveStaffViolationsRecordsResponse>(`/history/staff/violations/staff/${userId}`, {
+    return this.request<RetrieveStaffViolationsRecordsResponse>(`/violations/staff/${userId}`, {
       method: "GET",
       auth: true,
     });
   }
   async getViolationFilters() {
     //get violation filters for the actual history endpoint FOR VIOLATIONS
-    return this.request<ListViolationFiltersResponse>("/history/violations/filters", {
+    return this.request<ListViolationFiltersResponse>("/violations/filters", {
       method: "GET",
       auth: true,
     });
   }
   async getAuditAlerts(request: any) {
     //get audit alerts (default OPEN)
-    return this.request<ListAuditAlertResponse>("/history/audit-alerts", {
+    return this.request<ListAuditAlertResponse>("/audit-alerts", {
       method: "GET",
       auth: true,
       query: request,
@@ -283,14 +283,14 @@ export default class HistoryApi extends BaseApi {
   }
   async getAuditAlertFilters() {
     //get audit alert filters for the actual history endpoint FOR AUDIT ALERTS
-    return this.request<ListAuditAlertFilterResponse>("/history/audit-alerts/filters", {
+    return this.request<ListAuditAlertFilterResponse>("/audit-alerts/filters", {
       method: "GET",
       auth: true,
     });
   }
   async getAuditAlertDetail(id: string) {
     //get audit alert detailed with investigation trail
-    return this.request<GetAuditAlertDetailedResponse>(`/history/audit-alerts/${id}`, {
+    return this.request<GetAuditAlertDetailedResponse>(`/audit-alerts/${id}`, {
       method: "GET",
       auth: true,
     });

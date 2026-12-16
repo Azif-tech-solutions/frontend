@@ -12,7 +12,6 @@ const STATUSES = ['ACTIVE', 'PENDING', 'SUSPEND']
  */
 export const BULK_FIELDS = [
   { key: 'name', label: 'Factory name', placeholder: 'Ridgeway Factory A' },
-  { key: 'code', label: 'Factory code', placeholder: 'FA' },
   { key: 'address', label: 'Location', placeholder: 'Street, city' },
   { key: 'state', label: 'State', placeholder: 'Lagos' },
   { key: 'phone', label: 'Phone number', placeholder: '+234 800 000 0000' },
@@ -23,7 +22,7 @@ export const BULK_FIELDS = [
 ]
 
 export const BULK_HINT =
-  'Name, code, location, state and phone are required. Status can be Active, Pending or Suspend (blank means Active). ' +
+  'Name, location, state and phone are required. Factory codes are generated automatically. Status can be Active, Pending or Suspend (blank means Active). ' +
   'VAT enabled is yes or no; if yes, the VAT rate (0–100) and VAT registration number are required.'
 
 const isYes = (v) => ['yes', 'y', 'true', '1'].includes(String(v ?? '').trim().toLowerCase())
@@ -32,11 +31,7 @@ const isYes = (v) => ['yes', 'y', 'true', '1'].includes(String(v ?? '').trim().t
  * Returns a message if the row can't be imported, or '' if it's fine.
  * The name (first column) is already checked by the dialog itself.
  */
-export function validateFactoryRow(r, existingFactories = []) {
-  if (!r.code) return 'Factory code is required'
-  if (existingFactories.some((f) => (f.code || '').toLowerCase() === r.code.toLowerCase())) {
-    return 'Code already in use — skipped'
-  }
+export function validateFactoryRow(r) {
   if (!r.address) return 'Location is required'
   if (!r.state) return 'State is required'
   if (!r.phone) return 'Phone number is required'
@@ -59,7 +54,6 @@ export function toFactoryPayload(r) {
   const vatEnabled = isYes(r.vatEnabled)
   return {
     name: r.name,
-    code: r.code,
     address: r.address,
     state: r.state,
     phone: r.phone,
@@ -87,8 +81,7 @@ export async function importFactories(records, { factoryApi, addFactory, showToa
     try {
       const res = await factoryApi.createFactory(toFactoryPayload(record))
       const created = res.data
-      // The API has no id field, so the code doubles as the id (same rule as everywhere else).
-      addFactory({ ...created, id: created.id ?? created.code })
+      addFactory(factoryApi.toStoreFactory(created))
       saved += 1
     } catch (error) {
       failed.push({ name: record.name, reason: error.message })

@@ -104,7 +104,7 @@ async reassignCorrespondent(id: string, credentials: Assign_ReassignCorresponden
   }
 
   async deassignCorrespondent(id: string, credentials: DeassignCorrespondentCredentials) {
-    const data = await this.request<Assign_ReassignCorrespondentResponse>(`/correspondents/${id}/deassign`, {
+    const data = await this.request<Assign_ReassignCorrespondentResponse>(`/correspondents/${id}/de-assign`, {
       method: "POST",
       auth: true,
       body: credentials,
@@ -129,7 +129,7 @@ async reassignCorrespondent(id: string, credentials: Assign_ReassignCorresponden
     return data;
   }
  async link_unlinkCustomerCorrespondent(id: string, credentials: UpdateCustomerCorrespondentCredentials) {
-    const data = await this.request<UpdateCustomerCorrespondentResponse>(`/${id}/correspondents`,  {
+    const data = await this.request<UpdateCustomerCorrespondentResponse>(`/${id}/correspondent`,  {
       method: "PUT",
       auth: true,
       body: credentials,
