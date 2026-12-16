@@ -783,3 +783,52 @@ export interface ListWaybillsResponse {
     status: string;
   }>;
 }
+
+
+
+
+
+export interface GetCustomerActivityCredentials {
+  kind: "DISTRIBUTORS"|"NO_CREDIT"|"SPECIAL";//Distributors are also known as dealers
+  customerId: string;
+  locationId?: string;
+  from?: string;
+  to?: string;
+}
+
+export interface GetCustomerActivityResponse {
+  data: {
+    rows: {
+      date: string;
+      sale: {
+        id: string;
+        ref: string;
+        status: string;
+        customer: string;
+      };
+      saleRef: string;
+      invoiceNumber: string | null;
+      customer: {
+        id: string;
+        code: string;
+        name: string;
+        type: string;
+      } | null;
+      customerName: string;
+      items: number;
+      units: number;
+      value: number;
+      cash: number;
+      pos: number;
+      transfer: number;
+      wallet: number;
+      deposit: number;
+      onAccount: number;
+      waybills: string[];
+    }[];
+    transactions: number;
+    units: number;
+    value: number;
+    averageTransaction: number;
+  };
+}

@@ -17,6 +17,8 @@ import { PriceListProductHistoryCredentials,PriceListProductHistoryResponse } fr
 import { ListStockComprehensiveReportCredentials,ListStockComprehensiveReportResponse } from "./types/InventoryTypes.ts";
 import { ListPriceListFilterResponse,ListPriceListResponse } from "./types/InventoryTypes.ts";
 import { ChangePriceListPriceCredentials,ChangePriceListPriceResponse } from "./types/InventoryTypes.ts";
+import { StockAdjustmentFilterResponse } from "./types/InventoryTypes.ts";
+import { StockAdjustmentReportResponse } from "./types/InventoryTypes.ts";
 /**
  * Lists the page already has, used to turn ids from the API into the labels
  * the register shows. Categories and units are { value, label } option lists
@@ -322,6 +324,23 @@ async editPriceList(priceId:string,d: ChangePriceListPriceCredentials) {
     method: "POST",
     auth: true,
     body: d,
+  });
+  return data;
+}
+
+async listStockAdjustmentReportFilter() {
+  const data = await this.request<StockAdjustmentFilterResponse>("/quantity-adjustments/filters", {
+    method: "GET",
+    auth: true,
+  });
+  return data;
+}
+
+async listStockAdjustmentReport(d: any) {
+  const data = await this.request<StockAdjustmentReportResponse>("/quantity-adjustments", {
+    method: "GET",
+    auth: true,
+    query: d,
   });
   return data;
 }

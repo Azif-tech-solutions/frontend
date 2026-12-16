@@ -221,7 +221,7 @@ export default function SCIFactory({ leaf, moduleLabel, parentLabel }) {
     setLoading(true)
     try {
       const query = {
-        scope: 'COMPANY',
+        scope: 'LOCATION',
         from: applied.from,
         to: applied.to,
         compare: applied.compare,

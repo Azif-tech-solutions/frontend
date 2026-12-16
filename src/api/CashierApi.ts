@@ -8,6 +8,7 @@ import { BaseApi } from "./config.ts";
 import { GetCashierReportsSalesDailyCredentials, GetCashierReportsSalesDailyResponse, ListSalesResponse, ListSalesCredentials, RejectDiscountProformasQuotationRequest, SingleSaleResponse, CashierTillSessionResponse, CreateCashierTillSessions, CreateWaybillCredentials, AcknowledgeWaybillCredentials } from "./types/CashierTypes.ts";
 import {CreateProformasQuotationCredentials,CreateProformasQuotationResponse,SingleProformasQuotationResponse,DeclineProformasQuotationRequest,ConvertProformasQuotationRequest,ConvertProformasQuotationResponse} from "./types/CashierTypes.ts";  
 // import { Paged } from "../config";
+import {GetCustomerActivityCredentials,GetCustomerActivityResponse} from "./types/CashierTypes.ts";
 import { ListProformasQuotationCredentials, ListProformasQuotationsResponse,UpdateSalesLinesCredentials,CloseTillSessionCredentials,SingleTillSessionResponse } from "./types/CashierTypes.ts";
 import { ListCashierTillSessionsResponse,ListCashierTillSessionsCredentials,SingleWaybillResponse,CancelWaybillCredentials ,ListWaybillsCredentials,ListWaybillsResponse} from "./types/CashierTypes.ts";
 import { LoadproformaSaleCredentials,CreateSaleInvoiceCredentials ,CompleteSaleCredentials,AbandonSaleCredentials,ShowroomCatalogueCredentials,ShowroomCatalogueResponse} from "./types/CashierTypes.ts";
@@ -338,5 +339,15 @@ export default class CashierApi extends BaseApi {
    async fetchWaybillReceiptPdf(id: string) {
     return this.requestBlob(`api/v1/cashier/waybills/${id}/waybill.pdf`, "application/pdf");
   }
+  
 
+  async getCustomerActivity(b: GetCustomerActivityCredentials) {  
+    // get the customer activity details
+    const data = await this.request<GetCustomerActivityResponse>("/reports/customer-activity", {  
+      method: "GET",
+      auth: true,
+      query: b,
+    });
+    return data;
+  }
 }

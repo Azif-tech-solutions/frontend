@@ -5,9 +5,9 @@ import { ReportShell } from '../shells/ReportShell.jsx'
 import { Panel, MetaRow } from '../shells/Page.jsx'
 import { useStore } from '../store.jsx'
 import { fmt, money, moneyShort, fmtDate } from '../utils.js'
-import ReportsApi from '../../api/ReportsApi.js'
+import ReportApi from '../../api/ReportApi.js'
 
-const reportsApi = new ReportsApi()
+const reportsApi = new ReportApi()
 
 const TYPE_TONE = {
   AUTHORISED_DEALER: 'brand',

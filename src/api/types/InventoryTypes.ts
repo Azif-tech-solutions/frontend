@@ -707,3 +707,67 @@ export interface ListPriceListResponse {
     belowCost: boolean;
   }>;
 }
+
+
+
+
+export interface StockAdjustmentFilterResponse {
+  data: {
+    fields: {
+      key: string;
+      label: string;
+      type: string;
+      operators: string[];
+      options: {
+        value: string;
+        label: string;
+      }[];
+      lookup: string | null;
+      facetable: boolean;
+      sortable: boolean;
+      qualifierAliases: string[];
+    }[];
+    collections: unknown[];
+    primaryDate: string | null;
+    defaultSort: {
+      field: string;
+      dir: string;
+    }[];
+    periodPresets: string[];
+  };
+}
+
+export interface StockAdjustmentReportResponse {
+  data: Paged<{
+    id: string;
+    ref: string;
+    location: {
+      kind: string;
+      id: string;
+      code: string;
+      name: string;
+    };
+    rootLocationName: string;
+    stockItem: {
+      kind: string;
+      id: string;
+      code: string;
+      name: string;
+    };
+    unit: string;
+    mode: string;
+    direction: string;
+    quantity: number;
+    recordedQuantity: number;
+    newQuantity: number;
+    reason: string;
+    note: string;
+    otpVerified: boolean;
+    performedBy: {
+      id: string;
+      name: string;
+      email: string;
+    };
+    at: string;
+  }>;
+}

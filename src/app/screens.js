@@ -198,7 +198,7 @@ export const screens = {
   's.outsource': OutsourceStock,
   's.compstock': ShowroomStockReport,
   's.showroomreg2': ShowroomRegister,
-  'f.myreport': CustomerProductHistory,
+  // 'f.myreport': CustomerProductHistory,
   's.transfer': ShowroomTransfer,
   's.returns': Returns,
   's.transferreport': GeneralTransferReport,

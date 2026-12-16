@@ -227,7 +227,7 @@ export const baseModules = [
     section: '5.7',
     items: [
       { id: 'o.customerhistory', label: 'Customer History', icon: 'user-round-search', view: 'o.customerhistory', ref: '5.7.1', description: 'Full transaction history for a customer' },
-      { id: 'f.myreport', label: 'My Report', icon: 'file-text', view: 'f.myreport', ref: '5.7.444', description: 'What it does' },
+      // { id: 'f.myreport', label: 'My Report', icon: 'file-text', view: 'f.myreport', ref: '5.7.444', description: 'What it does' },
       {
         id: 'o.custcomp', label: 'Customers/Distributors', icon: 'users-round', ref: '5.7.2–5.7.4',
         children: [
