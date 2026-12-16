@@ -299,3 +299,106 @@ export interface PayAll_AllocationRunPaymentCredentials{
 export interface PayAll_AllocationRunPaymentResponse{
   data: AllocationRunPayment[];
 }
+
+export interface GetCorrespondentsReportsCredentials{
+  locationId: string;
+  from:string;
+  to:string;
+  correspondentId: string;
+  view:string;//rep or customer...default to rep
+}
+
+
+
+export interface GetCorrespondentsReportResponse {
+  data: {
+    view: "rep" | "customer";
+    reps: CorrespondentRep[] | null;
+    customers: CorrespondentCustomer[] | null;
+    stats: {
+      reps: number;
+      customersServed: number;
+      newCustomers: number;
+      revenue: number;
+      topRep: {
+        revenue: number;
+      };
+    };
+  };
+}
+
+export interface CorrespondentRep {
+  rep: string;
+  repCode: string;
+  region: string;
+  status: string;
+  customers: number;
+  newCustomers: number;
+  transactions: number;
+  units: number;
+  revenue: number;
+  sharePct: number;
+  pendingConfirmationValue: number;
+}
+
+export interface CorrespondentCustomer {
+  rep: string;
+  repCode: string;
+  customer: string;
+  customerCode: string;
+  newCustomer: boolean;
+  transactions: number;
+  units: number;
+  revenue: number;
+  pendingConfirmationValue: number;
+}
+
+
+export interface GetCommissionsReportCredentials{
+  locationId: string;
+  from:string;
+  to:string;
+  correspondentId: string;
+  beneficiaryType: "DEALER" | "CORRESPONDENT";
+  beneficiaryId: string;//THE ID OF THE CORRESPONDENT OR DEALER
+  
+}
+
+
+export interface GetCommissionsReportResponse {
+  data: {
+    items: CommissionReportItem[];
+    page: number;
+    size: number;
+    totalItems: number;
+    totalPages: number;
+    totalIsEstimate: boolean;
+    facets: Record<string, {
+      value: string;
+      label: string;
+      count: number;
+    }[]>;
+    summary: Record<string, unknown>;
+    meta: {
+      appliedFilters: Record<string, string>;
+      ignoredQualifiers: string[];
+      suggestions: string[];
+      matches: Record<string, {
+        field: string;
+        snippet: string;
+      }[]>;
+    };
+  };
+}
+
+export interface CommissionReportItem {
+  agent: string;
+  code: string;
+  region: string;
+  period: string;
+  sales: number;
+  earned: number;
+  paid: number;
+  outstanding: number;
+  status: string;
+}

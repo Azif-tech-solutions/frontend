@@ -1,5 +1,5 @@
 import { BaseApi } from "./config";
-import { SetRateCredentials, SetRateResponse,EditRateCredentials,EditRateResponse,SetBulkRatesCredentials,SetBulkRatesResponse } from "./types/CommunicationTypes";
+import { SetRateCredentials, SetRateResponse,EditRateCredentials,EditRateResponse,SetBulkRatesCredentials,SetBulkRatesResponse, GetCorrespondentsReportsCredentials } from "./types/CommunicationTypes";
 import { GetSingleRateHistoryCredentials,GetSingleRateHistoryResponse,ListRatesCredentials,ListRatesResponse } from "./types/CommunicationTypes";
 import { ListAllocationRunsCredentials, ListAllocationRunsResponse } from "./types/CommunicationTypes";
 
@@ -7,7 +7,8 @@ import { CreateAllocationRunCredentials, CreateAllocationRunResponse } from "./t
 // import { CreateAllocationRunPaymentCredentials,CreateAllocationRunPaymentResponse } from "./types/CommunicationTypes";
 import { CreateAllocationRunPaymentCredentials, CreateAllocationRunPaymentResponse } from "./types/CommunicationTypes";
 import { ListAllocationRunPaymentsCredentials, ListAllocationRunPaymentsResponse,PayAll_AllocationRunPaymentCredentials,PayAll_AllocationRunPaymentResponse } from "./types/CommunicationTypes";
-
+import { GetCorrespondentsReportResponse } from "./types/CommunicationTypes";
+import { GetCommissionsReportCredentials, GetCommissionsReportResponse } from "./types/CommunicationTypes";
 export default class CommunicationApi extends BaseApi {
   constructor() {
     // Sets the route to <backend>/v1/communication; everything else uses the defaults.
@@ -176,5 +177,23 @@ async payAll_AllocationRunPayment(id:string,credentials:PayAll_AllocationRunPaym
     });
     return data;
   }
+async getCorrespondentsReports( credentials: GetCorrespondentsReportsCredentials) {
+    //get the reports for correspsones...rep activity by rep or customer
+    const data = await this.request<GetCorrespondentsReportResponse>("/reports/correspondents", {
+      method: "GET",
+      auth: true,
+      query: credentials,
+    });
+    return data;
+  }
 
+  async getCommissionsReport( credentials: GetCommissionsReportCredentials) {
+    //get the commission report 
+    const data = await this.request<GetCommissionsReportResponse>("/reports/commissions", {
+      method: "GET",
+      auth: true,
+      query: credentials,
+    });
+    return data;
+  }
 }   

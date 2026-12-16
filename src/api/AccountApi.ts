@@ -25,7 +25,8 @@ import { VatControlConfigForLocationsListResponse } from "./types/AccountTypes.t
 import { UpdateTenantVatCategoryRequest,UpdateTenantVatCategoryResponse } from "./types/AccountTypes.ts";
 import { UpdateLocationVATCredentials,UpdateLocationVATResponse } from "./types/AccountTypes.ts";
 import { LocationVATHistoryForSingleLocationResponse } from "./types/AccountTypes.ts";
-
+import { CreateCashLodgement,CreateCashLodgementResponse, RejectCashLodgmentResponse,ConfirmCashLodgmentResponse,RetrieveCashLodgmentResponse,CashLodgementListFiltersResponse,CashLodgementListResponse } from "./types/AccountTypes.ts";
+// import { ConfirmCashLodgmentResponse } from "./types/AccountTypes.ts";
 /** Account-related endpoints. Only the endpoint-specific logic lives here. */
 export default class AccountApi extends BaseApi {
   constructor() {
@@ -748,5 +749,55 @@ async getTenderablePayable(params: GetTenderablePayableCreedntials) {
     });
     return data
   }
+  async createCashLodgement(params: CreateCashLodgement) {
+    //record a lodgement:the cash leaves the till now (banked+retained =takings)
+    const data = await this.request<CreateCashLodgementResponse>("/cash-lodgements", {
+      method: "POST",
+      auth: true,
+      body: params,
+    });
+    return data
+  }
+  async rejectCashLodgement(id: string,reason:string) {
+    //the bank never received it:flagged to management (the cash is not put back)
+    const data = await this.request<RejectCashLodgmentResponse>(`/cash-lodgements/${id}/reject`, {
+      method: "POST",
+      auth: true,
+      body: {reason},
+    });
+    return data
+  }
+  async confirmCashLodgement(id: string) {
+    //Confirm the bank has received it:credits the bank account
+    const data = await this.request<ConfirmCashLodgmentResponse>(`/cash-lodgements/${id}/confirm`, {
+      method: "POST",
+      auth: true,
+    });
+    return data
+  }
 
+  async retrieveCashLodgement(id: string) {
+    //get the details of a cash lodgement
+    const data = await this.request<RetrieveCashLodgmentResponse>(`/cash-lodgements/${id}`, {
+      method: "GET",
+      auth: true,
+    });
+  }
+  async listCashLodgements(params: any) {
+    //list cash lodgements
+    const data = await this.request<CashLodgementListResponse>(`/cash-lodgements`, {
+      method: "GET",
+      auth: true,
+      query: params
+    });
+    return data
+  }
+  async listCashLodgementFilters(){
+    //get the filters for cash lodgements
+    const data = await this.request<CashLodgementListFiltersResponse>(`/cash-lodgements/filters`, {
+      method: "GET",
+      auth: true,
+    });
+    return data
+  }
 }

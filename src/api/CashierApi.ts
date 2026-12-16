@@ -9,6 +9,11 @@ import { GetCashierReportsSalesDailyCredentials, GetCashierReportsSalesDailyResp
 import {CreateProformasQuotationCredentials,CreateProformasQuotationResponse,SingleProformasQuotationResponse,DeclineProformasQuotationRequest,ConvertProformasQuotationRequest,ConvertProformasQuotationResponse} from "./types/CashierTypes.ts";  
 // import { Paged } from "../config";
 import {GetCustomerActivityCredentials,GetCustomerActivityResponse} from "./types/CashierTypes.ts";
+import {CreateSaleDiscount,CreateSaleDiscountResponse} from "./types/CashierTypes.ts";
+import {RejectSaleDiscountCredentials,RejectSaleDiscountResponse} from "./types/CashierTypes.ts";
+import {WithdrawSaleDiscountResponse} from "./types/CashierTypes.ts";
+import {ApproveSaleDiscountResponse} from "./types/CashierTypes.ts";
+import {ListSaleDiscountsCredentials,ListSaleDiscountsResponse} from "./types/CashierTypes.ts";
 import { ListProformasQuotationCredentials, ListProformasQuotationsResponse,UpdateSalesLinesCredentials,CloseTillSessionCredentials,SingleTillSessionResponse } from "./types/CashierTypes.ts";
 import { ListCashierTillSessionsResponse,ListCashierTillSessionsCredentials,SingleWaybillResponse,CancelWaybillCredentials ,ListWaybillsCredentials,ListWaybillsResponse} from "./types/CashierTypes.ts";
 import { LoadproformaSaleCredentials,CreateSaleInvoiceCredentials ,CompleteSaleCredentials,AbandonSaleCredentials,ShowroomCatalogueCredentials,ShowroomCatalogueResponse} from "./types/CashierTypes.ts";
@@ -344,6 +349,53 @@ export default class CashierApi extends BaseApi {
   async getCustomerActivity(b: GetCustomerActivityCredentials) {  
     // get the customer activity details
     const data = await this.request<GetCustomerActivityResponse>("/reports/customer-activity", {  
+      method: "GET",
+      auth: true,
+      query: b,
+    });
+    return data;
+  }
+
+  async createSaleDiscount(id:string,b: CreateSaleDiscount) {  
+    // create a new sale discount
+    //applies an instant dicount on an open sale (applied at once or sent to administration if above ceiling)
+    const data = await this.request<CreateSaleDiscountResponse>(`/sales/${id}/instant-discount`, {  
+      method: "POST",
+      auth: true,
+      body: b,
+    });
+    return data;
+  }
+
+  async withdrawSaleDiscount(id:string) {  
+    // withdraw a live sale discount (the admin who applied it)
+    const data = await this.request<WithdrawSaleDiscountResponse>(`/instant-discounts/${id}/withdraw`, {  
+      method: "POST",
+      auth: true,
+    });
+    return data;
+  }
+  async rejectSaleDiscount(id:string,b:RejectSaleDiscountCredentials) {  
+    // reject a pending discount
+    const data = await this.request<RejectSaleDiscountResponse>(`/instant-discounts/${id}/reject`, {  
+      method: "POST",
+      auth: true,
+      body: b,
+    });
+    return data;
+  }
+  async approveSaleDiscount(id:string) {  
+    // approve a pending discount
+    
+    const data = await this.request<ApproveSaleDiscountResponse>(`/instant-discounts/${id}/approve`, {  
+      method: "POST",
+      auth: true,
+    });
+    return data;
+  }
+  async listSaleDiscounts(b: ListSaleDiscountsCredentials) {  
+    // list all sale discounts
+    const data = await this.request<ListSaleDiscountsResponse>("/instant-discounts", {  
       method: "GET",
       auth: true,
       query: b,

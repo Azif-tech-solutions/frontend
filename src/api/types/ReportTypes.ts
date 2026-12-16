@@ -151,3 +151,60 @@ export interface CustomerHistoryReportsResponse {
     generatedAt: string;
   };
 }
+
+
+export interface GetOutSourceStockReportCredentials{
+  manufacturerId:string;
+  locationId:string;
+  from:string;//date
+  to:string;//date
+}
+
+
+export interface GetOutSourceStockReportResponse {
+  data: {
+    rows: OutSourceStockRow[];
+    stats: Record<string, unknown>;
+    costVisible: boolean;
+  };
+}
+
+export interface OutSourceStockRow {
+  date: string;
+  ref: string;
+  product: {
+    kind: string;
+    id: string;
+    details$zifiq_backend: Record<string, unknown>;
+    visible$zifiq_backend: boolean;
+    code: string;
+    name: string;
+    fields: Record<string, unknown>;
+  };
+  vendor: {
+    kind: string;
+    id: string;
+    details$zifiq_backend: Record<string, unknown>;
+    visible$zifiq_backend: boolean;
+    code: string;
+    name: string;
+    fields: Record<string, unknown>;
+  };
+  showroom: {
+    kind: string;
+    id: string;
+    details$zifiq_backend: Record<string, unknown>;
+    visible$zifiq_backend: boolean;
+    code: string;
+    name: string;
+    fields: Record<string, unknown>;
+  };
+  qtySourced: number;
+  qtySold: number;
+  remaining: number;
+  sellThroughPct: number;
+  unitCost: number;
+  sellingPrice: number;
+  marginRealised: number;
+  status: string;
+}

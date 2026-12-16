@@ -1865,3 +1865,99 @@ export interface ExchangeRateHistoryFilterResponse {
     periodPresets: string[];
   };
 }
+
+
+/**
+ * Bank Lodgements.
+ */
+export interface CashLodgement {
+  id: string;
+  ref: string;
+  date: string;
+  location: {
+    kind: string;
+    id: string;
+    
+   
+    code: string;
+    name: string;
+   
+  };
+  cashAccountCode: string;
+  takings: number;
+  banked: number;
+  retained: number;
+  bank: string;
+  accountNumberMasked: string;
+  depositedBy: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  teller: string;
+  status: string;
+  confirmedBy: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  confirmedAt: string;
+  rejectionReason: string;
+}
+export interface CreateCashLodgement{
+  locationId: string;
+  cashAccountId?: string;
+  depositDate: string;
+  takings: number;
+  banked: number;
+  bankAccountId: string;
+  tellerReference: string;
+}
+
+export interface CreateCashLodgementResponse {
+  data: CashLodgement;
+}
+
+export interface RejectCashLodgmentResponse{
+  data:CashLodgement;
+}
+
+export interface ConfirmCashLodgmentResponse{
+  data:CashLodgement;
+}
+
+
+export interface RetrieveCashLodgmentResponse{
+  data:CashLodgement;
+}
+
+
+export interface CashLodgementListFiltersResponse {
+  data: {
+    fields: {
+      key: string;
+      label: string;
+      type: string;
+      operators: string[];
+      options: {
+        value: string;
+        label: string;
+      }[];
+      lookup: string | null;
+      facetable: boolean;
+      sortable: boolean;
+      qualifierAliases: string[];
+    }[];
+    collections: unknown[];
+    primaryDate: string;
+    defaultSort: {
+      field: string;
+      dir: string;
+    }[];
+    periodPresets: string[];
+  };
+}
+
+export interface CashLodgementListResponse{
+  data: Paged<CashLodgement>;
+}
