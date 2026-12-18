@@ -19,6 +19,10 @@ export function DataTable({ columns = [], rows = [], selectable = true, showRowN
   const template = `${gutter ? gutter + 'px ' : ''}${columns.map(c => (c.width || 160) + 'px').join(' ')}`;
   return (
     <div style={{ border: '1px solid var(--border-default)', borderRadius: 'var(--radius-md)', overflow: 'hidden', background: 'var(--surface-card)', ...style }}>
+      {/* The column grid is wider than the box on narrow screens: scroll it sideways
+          (the pager stays put underneath). */}
+      <div style={{ overflowX: 'auto' }}>
+      <div style={{ minWidth: 'max-content' }}>
       <div style={{ display: 'grid', gridTemplateColumns: template, background: 'var(--surface-sunken)', borderBottom: '1px solid var(--border-default)' }}>
         {gutter > 0 && <div key="__gutter" style={{ ...cellBase, gap: 8, color: 'var(--text-subtle)' }}><Checkbox checked={selected.length === rows.length && rows.length > 0} indeterminate={selected.length > 0 && selected.length < rows.length} onChange={v => setSelected(v ? rows.map((_, i) => i) : [])} /></div>}
         {columns.map((c, ci) => (
@@ -43,11 +47,13 @@ export function DataTable({ columns = [], rows = [], selectable = true, showRowN
           )}
           {columns.map((c, ci) => (
             <div key={c.key ?? ci} style={{ ...cellBase, fontWeight: ci === 0 ? 'var(--fw-semibold)' : 'var(--fw-regular)', color: ci === 0 ? 'var(--text-strong)' : 'var(--text-body)' }}>
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{r[c.key]}</span>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.render ? c.render(r, i) : r[c.key]}</span>
             </div>
           ))}
         </div>
       ); })}
+      </div>
+      </div>
       {onAddRow && (
         <div onClick={onAddRow} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 'var(--row-h)', padding: '0 8px',
           color: 'var(--text-subtle)', font: 'var(--type-ui)', cursor: 'pointer' }}>
