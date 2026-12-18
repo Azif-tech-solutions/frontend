@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Badge } from '../../ds/components/core/Badge.jsx'
 import { Button } from '../../ds/components/core/Button.jsx'
 import { ReportTable } from '../../ds/components/data/ReportTable.jsx'
@@ -6,7 +6,7 @@ import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
 import { Tabs } from '../../ds/components/navigation/Tabs.jsx'
 import { Page, Panel, MetaRow, Callout, EmptyState } from '../shells/Page.jsx'
 import { PageHeader } from '../shells/PageHeader.jsx'
-import { finishedProducts, rawMaterials, manufacturers as sampleManufacturers } from '../sample.js'
+import InventoryApi from '../../api/InventoryApi.ts'
 import { unitOptions } from '../unitOptions.js'
 import { useStore } from '../store.jsx'
 import { fmtDate } from '../utils.js'
@@ -22,19 +22,42 @@ const KIND = {
   raw: { label: 'Raw material', tone: 'info', view: 'f.refill.raw', id: 'f.refill.raw', screen: 'Stock Refill — Raw Material' },
 }
 
+const inventoryApi = new InventoryApi()
+
+/**
+ * Names for the stock items a draft's lines point at. Drafts keep only the ids,
+ * so the factory's items are fetched when a draft is opened.
+ */
+function useItemNames(factoryId, itemType) {
+  const [names, setNames] = useState({ key: null, options: [] })
+  const key = `${factoryId}:${itemType}`
+  useEffect(() => {
+    if (!factoryId) return
+    let cancelled = false
+    inventoryApi.listStockItems(factoryId, itemType, { page: 0, size: 500 })
+      .then((res) => {
+        if (cancelled) return
+        setNames({ key, options: (res?.data?.items || []).map((i) => ({ value: i.id, label: `${i.name}${i.code ? ` · ${i.code}` : ''}` })) })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [factoryId, itemType, key])
+  return names.key === key ? names.options : []
+}
+
 const labelOf = (options, value) => options.find((o) => o.value === value)?.label || value || '—'
 
 /** Every field a draft line can carry, per kind — the full view holds nothing back. */
-function lineColumns(kind, unitList, manufacturerList) {
+function lineColumns(kind, unitList, manufacturerList, itemList) {
   if (kind === 'finished') {
     return [
-      { key: 'product', label: 'Finished product', width: 280, render: (r) => labelOf(finishedProducts, r.product) },
+      { key: 'product', label: 'Finished product', width: 280, render: (r) => labelOf(itemList, r.product) },
       { key: 'qty', label: 'Quantity', width: 130, align: 'right', mono: true, render: (r) => (r.qty ? Number(r.qty).toLocaleString() : '—') },
       { key: 'batch', label: 'Batch / lot no.', width: 170, render: (r) => r.batch || '—' },
     ]
   }
   return [
-    { key: 'material', label: 'Raw material / recipe', width: 240, render: (r) => labelOf(rawMaterials, r.material) },
+    { key: 'material', label: 'Raw material / recipe', width: 240, render: (r) => (String(r.material || '').startsWith('rec:') ? 'Recipe' : labelOf(itemList, r.material)) },
     { key: 'qty', label: 'Qty arrived', width: 120, align: 'right', mono: true, render: (r) => (r.qty ? Number(r.qty).toLocaleString() : '—') },
     { key: 'unit', label: 'Unit', width: 130, render: (r) => labelOf(unitList, r.unit) },
     { key: 'manufacturer', label: 'Manufacturer', width: 200, render: (r) => labelOf(manufacturerList, r.manufacturer) },
@@ -47,7 +70,8 @@ function lineColumns(kind, unitList, manufacturerList) {
 /** Full view of one draft — every line and every field, with the actions that act on it. */
 function DraftDetail({ draft, unitList, manufacturerList, onBack, onResume, onDiscard }) {
   const kind = KIND[draft.kind] || KIND.finished
-  const columns = lineColumns(draft.kind, unitList, manufacturerList)
+  const itemList = useItemNames(draft.factoryId, draft.kind === 'raw' ? 'RAW_MATERIAL' : 'FINISHED_PRODUCT')
+  const columns = lineColumns(draft.kind, unitList, manufacturerList, itemList)
   const missingExpiry = draft.kind === 'raw' && draft.rows.some((r) => r.material && !r.expiry)
   const value = draft.kind === 'raw'
     ? draft.rows.reduce((n, r) => n + (Number(r.qty) || 0) * (Number(r.unitCost) || 0), 0)
@@ -117,9 +141,7 @@ export default function RefillDrafts({ moduleLabel, parentLabel, onNavigate }) {
   const [confirmDiscard, setConfirmDiscard] = useState(null)
 
   const unitList = unitOptions(units)
-  const manufacturerList = manufacturers.length
-    ? manufacturers.map((m) => ({ value: m.id, label: m.name }))
-    : sampleManufacturers
+  const manufacturerList = manufacturers.map((m) => ({ value: m.id, label: m.name }))
 
   const open = refillDrafts.find((d) => d.id === openId) || null
   const shown = tab === 'all' ? refillDrafts : refillDrafts.filter((d) => d.kind === tab)

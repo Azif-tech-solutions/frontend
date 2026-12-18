@@ -832,3 +832,76 @@ export interface GetCustomerActivityResponse {
     averageTransaction: number;
   };
 }
+
+ interface SaleDiscount {
+  id: string;
+  ref: string;
+  sale: {
+
+    id: string;
+    
+    
+    code: string;
+    name: string;
+    
+  };
+  mode: string;
+  value: number;
+  discountAmount: number;
+  baseAmount: number;
+  pctOfBase: number;
+  reason: string;
+  note: string;
+  status: string;
+  appliedBy: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  approvedBy: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  rejectionReason: string;
+}
+
+export interface CreateSaleDiscount{
+  mode: "PERCENTAGE"|"AMOUNT";  
+  value: number;
+  reason: string;
+  note: string;
+  version: number;//random number
+}
+
+export interface CreateSaleDiscountResponse {
+  data: SaleDiscount
+}
+
+export interface WithdrawSaleDiscountResponse{
+  data: SaleDiscount;
+}
+
+export interface RejectSaleDiscountCredentials{
+  reason:string;
+}
+
+export interface RejectSaleDiscountResponse{
+  data:SaleDiscount
+}
+
+export interface ApproveSaleDiscountResponse{
+  data:SaleDiscount
+}
+
+export interface ListSaleDiscountsCredentials{
+  saleId?:string;///goonte from the sales list endpoiint
+  status?:string;
+  page?: number;
+  size?: number;
+}
+
+
+export interface ListSaleDiscountsResponse{
+  data: Paged<SaleDiscount>
+}

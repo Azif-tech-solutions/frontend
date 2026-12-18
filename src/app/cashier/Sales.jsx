@@ -25,6 +25,13 @@ const cashierApi = new CashierApi()
 const customerApi = new CustomerApi()
 const showroomApi = new ShowroomApi()
 const tenantApi = new TenantApi()
+
+// Roles a staff member can play on a sale (SaleContributorInput.role).
+const CONTRIBUTOR_ROLES = [
+  { value: 'SELLER', label: 'Seller' },
+  { value: 'INTRODUCER', label: 'Introducer' },
+  { value: 'SUPPORT', label: 'Support' },
+]
 const accountApi = new AccountApi()
 const invoiceApi = new InvoiceApi()
 
@@ -423,7 +430,7 @@ function GridTable({ template, headers, rows, empty = 'Nothing to show.' }) {
 /* ------------------------------------------------------------------ */
 /*  New sale — check till, optionally pick a customer, start a cart    */
 /* ------------------------------------------------------------------ */
-function NewSaleForm({ crumbs, customers, onBack, onCreated }) {
+export function NewSaleForm({ crumbs, customers = [], onBack, onCreated, title = 'New sale', description, backLabel = 'Back', children }) {
   const { showToast } = useStore()
   const [customerId, setCustomerId] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -575,13 +582,15 @@ function NewSaleForm({ crumbs, customers, onBack, onCreated }) {
       )}
       <FormShell
         crumbs={crumbs}
-        title="New sale"
+        title={title}
         icon="shopping-cart"
-        description="Start a sale on your open till. Picking a customer is optional — prices and credit limits depend on who is buying."
+        description={description || 'Start a sale on your open till. Picking a customer is optional — prices and credit limits depend on who is buying.'}
         headerActions={
-          <Button variant="ghost" iconLeft="arrow-left" onClick={onBack}>
-            Back
-          </Button>
+          onBack ? (
+            <Button variant="ghost" iconLeft="arrow-left" onClick={onBack}>
+              {backLabel}
+            </Button>
+          ) : null
         }
         submitLabel="Start sale"
         onSubmit={submit}
@@ -759,6 +768,7 @@ function NewSaleForm({ crumbs, customers, onBack, onCreated }) {
             )}
           </Panel>
         )}
+        {children}
       </FormShell>
     </>
   )
@@ -767,7 +777,7 @@ function NewSaleForm({ crumbs, customers, onBack, onCreated }) {
 /* ------------------------------------------------------------------ */
 /*  Checkout — build the cart, take payment, complete                  */
 /* ------------------------------------------------------------------ */
-function SaleCheckout({ sale, crumbs, onBack, onSaleChange, onCompleted, onAbandon }) {
+export function SaleCheckout({ sale, crumbs, onBack, onSaleChange, onCompleted, onAbandon, backLabel = 'Back to list' }) {
   const { showToast } = useStore()
 
   const customerId = sale.customer?.customer?.id
@@ -963,6 +973,28 @@ function SaleCheckout({ sale, crumbs, onBack, onSaleChange, onCompleted, onAband
     setPayments((ps) => ps.map((p, pi) => (pi === i ? { ...p, [key]: value } : p)))
   }
 
+  /* ---- sales credit (commission contributors) ---- */
+  // Staff who share the credit for this sale. Shares are in percent here and
+  // sent as basis points (1% = 100 bps). Leave empty to credit the cashier only.
+  const [contributors, setContributors] = useState([]) // [{ id, userId, role, share }]
+  const [members, setMembers] = useState([])
+
+  useEffect(() => {
+    let cancelled = false
+    tenantApi
+      .getTenantMemberList({ status: 'ACTIVE', page: 0, size: 100 })
+      .then((res) => { if (!cancelled) setMembers(res?.data?.items || []) })
+      .catch(() => { /* the sales-credit picker just stays empty */ })
+    return () => { cancelled = true }
+  }, [])
+
+  const memberOptions = [
+    { value: '', label: 'Select staff…' },
+    ...members.map((m) => ({ value: m.userId || m.id, label: m.displayName || m.email })),
+  ]
+  const updateContributor = (i, key, value) =>
+    setContributors((cs) => cs.map((c, ci) => (ci === i ? { ...c, [key]: value } : c)))
+
   /* ---- supply ---- */
   const [supplyNow, setSupplyNow] = useState({}) // lineNo -> string
   const supplyOf = (l) => supplyNow[l.lineNo] ?? String(l.quantity ?? 0)
@@ -1002,6 +1034,11 @@ function SaleCheckout({ sale, crumbs, onBack, onSaleChange, onCompleted, onAband
     )
   }
   if (needsOverride && !creditOverrideReason.trim()) missing.push('Credit override reason')
+  const shareTotal = contributors.reduce((n, c) => n + (Number(c.share) || 0), 0)
+  if (contributors.some((c) => !c.userId)) missing.push('Pick a staff member for every sales-credit row')
+  if (new Set(contributors.map((c) => c.userId)).size !== contributors.length) missing.push('Each staff member only once in sales credit')
+  if (contributors.some((c) => Number(c.share) < 0 || Number(c.share) > 100)) missing.push('Sales-credit shares must be 0–100%')
+  if (shareTotal > 100) missing.push(`Sales-credit shares add up to ${shareTotal}% (max 100%)`)
   if (issueInvoice && !buyer.name.trim()) missing.push('Invoice buyer name')
   overSupplied.forEach((l) => missing.push(`Stock for ${l.name}`))
 
@@ -1035,6 +1072,13 @@ function SaleCheckout({ sale, crumbs, onBack, onSaleChange, onCompleted, onAband
         })),
         creditOverrideReason: creditOverrideReason.trim(),
         fromLocationId: locationId,
+      }
+      if (contributors.length) {
+        body.contributors = contributors.map((c) => ({
+          userId: c.userId,
+          role: c.role,
+          shareBps: Math.round((Number(c.share) || 0) * 100),
+        }))
       }
       if (issueInvoice) {
         body.invoiceBuyer = {
@@ -1080,7 +1124,7 @@ function SaleCheckout({ sale, crumbs, onBack, onSaleChange, onCompleted, onAband
               Abandon sale
             </Button>
             <Button variant="ghost" iconLeft="arrow-left" onClick={onBack}>
-              Back to list
+              {backLabel}
             </Button>
           </div>
         }
@@ -1493,6 +1537,45 @@ function SaleCheckout({ sale, crumbs, onBack, onSaleChange, onCompleted, onAband
           />
         </Panel>
 
+        <Panel
+          title="Sales credit"
+          description="Optional. Staff who share the credit for this sale, e.g. the rep who introduced the customer. Shares feed sales-rep performance and commission."
+          actions={
+            contributors.length < 10 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                iconLeft="plus"
+                onClick={() => setContributors((cs) => [...cs, { id: uid(), userId: '', role: cs.length ? 'INTRODUCER' : 'SELLER', share: cs.length ? '' : '100' }])}
+              >
+                Add staff
+              </Button>
+            )
+          }
+        >
+          {contributors.length === 0 ? (
+            <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>
+              No one added — the sale is credited to the cashier who completes it.
+            </div>
+          ) : (
+            <GridTable
+              template="minmax(200px, 2fr) 170px 120px 40px"
+              headers={[{ label: 'Staff' }, { label: 'Role' }, { label: 'Share %', align: 'right' }, { label: '' }]}
+              rows={contributors.map((c, i) => [
+                <Select key="u" options={memberOptions} value={c.userId} onChange={(v) => updateContributor(i, 'userId', val(v))} />,
+                <Select key="r" options={CONTRIBUTOR_ROLES} value={c.role} onChange={(v) => updateContributor(i, 'role', val(v))} />,
+                <Input key="s" type="number" value={c.share} onChange={(e) => updateContributor(i, 'share', val(e))} placeholder="0" />,
+                <Button key="x" variant="ghost" size="sm" iconLeft="x" onClick={() => setContributors((cs) => cs.filter((_, ci) => ci !== i))} aria-label="Remove" />,
+              ])}
+            />
+          )}
+          {contributors.length > 0 && (
+            <div style={{ font: 'var(--type-caption)', color: shareTotal > 100 ? 'var(--danger)' : 'var(--text-muted)', marginTop: 8 }}>
+              Shares total {shareTotal}%{shareTotal < 100 ? ` · ${100 - shareTotal}% unallocated` : ''}
+            </div>
+          )}
+        </Panel>
+
         <Panel title="Invoice">
           <CheckRow
             checked={issueInvoice}
@@ -1558,7 +1641,7 @@ const invoiceRefOf = (sale) => ({
   paymentTermsNote: sale?.invoice?.paymentTermsNote || '',
 })
 
-function SaleDetail({ sale, loading, crumbs, onBack, onRefresh, onAction,onNavigate }) {
+export function SaleDetail({ sale, loading, crumbs, onBack, onRefresh, onAction, onNavigate, backLabel = 'Back to list' }) {
   if (loading || !sale) {
     return (
       <>
@@ -1571,7 +1654,7 @@ function SaleDetail({ sale, loading, crumbs, onBack, onRefresh, onAction,onNavig
           onCancel={onBack}
           headerActions={
             <Button variant="ghost" iconLeft="arrow-left" onClick={onBack}>
-              Back to list
+              {backLabel}
             </Button>
           }
         >
@@ -1630,7 +1713,7 @@ function SaleDetail({ sale, loading, crumbs, onBack, onRefresh, onAction,onNavig
         </Button>
       )}
       <Button variant="ghost" iconLeft="arrow-left" onClick={onBack}>
-        Back to list
+        {backLabel}
       </Button>
     </div>
   )
@@ -1822,7 +1905,7 @@ function SaleDetail({ sale, loading, crumbs, onBack, onRefresh, onAction,onNavig
 /* ------------------------------------------------------------------ */
 /*  Action dialog (void / issue invoice / issue draft / abandon)       */
 /* ------------------------------------------------------------------ */
-function SaleActionDialog({ action, sale, crumbs, onBack, onDone }) {
+export function SaleActionDialog({ action, sale, crumbs, onBack, onDone }) {
   const { showToast } = useStore()
 
   const draftInv = invoiceRefOf(sale)

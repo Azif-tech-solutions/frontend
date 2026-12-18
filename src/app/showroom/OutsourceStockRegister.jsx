@@ -55,7 +55,6 @@ function RegisterForm({ onBack, crumbs, onDone, showrooms, showroomsLoading, onG
   // No unit of their own yet — the picker is showing the fallback set.
   const usingDefaultUnits = units.length === 0
   const [loading, setLoading] = useState(false)
-  const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [category, setCategory] = useState('')
   const [showroomId, setShowroomId] = useState('')
@@ -112,7 +111,6 @@ function RegisterForm({ onBack, crumbs, onDone, showrooms, showroomsLoading, onG
 
   const submit = async () => {
     const e = {}
-    if (!code.trim()) e.code = 'Product code is required'
     if (!name.trim()) e.name = 'Product name is required'
     if (!showroomId) e.showroom = 'Select the showroom this product belongs to'
     if (!unit) e.unit = 'Unit of measure is required'
@@ -127,7 +125,6 @@ function RegisterForm({ onBack, crumbs, onDone, showrooms, showroomsLoading, onG
       const result = await inventoryApi.createInventory({
         locationId: showroomId, // the showroom
         itemType: ITEM_TYPE,
-        code: code.trim().toUpperCase(),
         name: name.trim(),
         categoryId: category,
         brand: 'brand',
@@ -163,7 +160,7 @@ function RegisterForm({ onBack, crumbs, onDone, showrooms, showroomsLoading, onG
       loading={loading}
       onSubmit={submit}
       onCancel={onBack}
-      note="Codes must be unique. Once registered, the product is immediately selectable across every dependent module."
+      note="The product code is generated automatically. Once registered, the product is immediately selectable across every dependent module."
       aside={
         <>
           <Panel title="Availability">
@@ -184,16 +181,8 @@ function RegisterForm({ onBack, crumbs, onDone, showrooms, showroomsLoading, onG
         </>
       }
     >
-      <Panel title="Identity" description="How this product is named and coded across the system.">
+      <Panel title="Identity" description="How this product is named across the system. Its code is generated automatically.">
         <FieldSet columns={2}>
-          <Input
-            label="Product code"
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="e.g. OS-520"
-            hint="Must be unique across the register."
-            error={errors.code}
-          />
           <Input
             label="Product name"
             value={name}
@@ -501,7 +490,7 @@ export default function OutsourceStockRegister({ leaf, moduleLabel, parentLabel,
       onRowClick={() => {}}
       emptyTitle="No outsourced products registered"
       emptyDescription="Register an outsourced product to make it selectable in Outsource Stock, Transfers and sales."
-      footnote="A record cannot be created with missing required fields or a code that duplicates an existing entry."
+      footnote="A record cannot be created with missing required fields. Product codes are generated automatically."
     >
       {loadingItems && <Loader label="Loading outsourced products…" />}
     </RegisterShell>

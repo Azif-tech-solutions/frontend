@@ -9,6 +9,7 @@ import FactoryApi from '../api/FactoryApi.js'
 import Loader from '../ds/components/core/Loader.jsx'
 import InvoiceApi from '../api/InvoiceApi.js'
 import SettingsApi from '../api/SettingsApi.js'
+import { validateTin, validateWebsite, validateEmail } from './validators.js'
 
 const factoryApi = new FactoryApi()
 const settingsApi = new SettingsApi()
@@ -78,7 +79,12 @@ export default function Onboarding() {
   const [lgaCode, setLgaCode] = useState('')
   const [documentFooter, setDocumentFooter] = useState('')
   const [financialYearStartMonth, setFinancialYearStartMonth] = useState('1')
-  const [errors, setErrors] = useState({})
+  // Fields the user has typed in. Their errors show immediately; the rest show
+  // once Continue is pressed (showAllErrors).
+  const [touched, setTouched] = useState({})
+  const [showAllErrors, setShowAllErrors] = useState(false)
+  const touch = (key) => setTouched((t) => (t[key] ? t : { ...t, [key]: true }))
+  const bind = (key, setter) => (e) => { setter(e.target.value); touch(key) }
 
   // State and LGA lists come from the server
   const [stateOptions, setStateOptions] = useState([])
@@ -90,7 +96,6 @@ export default function Onboarding() {
   const [branchNumber, setBranchNumber] = useState('')
 
   const [factoryName, setFactoryName] = useState('')
-  const [factoryCode, setFactoryCode] = useState('')
   const [factoryAddress, setFactoryAddress] = useState('')
   const [factoryState, setFactoryState] = useState('')
   const [factoryPhone, setFactoryPhone] = useState('')
@@ -143,33 +148,45 @@ export default function Onboarding() {
   // Picking a different state invalidates the old LGA, so clear it and its list.
   const changeState = (code) => {
     setStateCode(code)
+    touch('stateCode')
     setLgaCode('')
     setLgaOptions([])
   }
 
-  const validateCompany = () => {
+  // Recomputed on every render, so errors update while the user types.
+  const computeCompanyErrors = () => {
     const e = {}
     if (!tradingName.trim()) e.tradingName = 'Trading name is required'
     if (!legalName.trim()) e.legalName = 'Legal name is required'
-    if (!tin.trim()) e.tin = 'TIN is required'
-    if (!email.trim()) e.email = 'Company email is required'
+    const tinErr = validateTin(tin); if (tinErr) e.tin = tinErr
+    const emailErr = validateEmail(email, { label: 'Company email' }); if (emailErr) e.email = emailErr
+    const webErr = validateWebsite(website); if (webErr) e.website = webErr
     if (!phoneCountry || !phoneNumber.trim()) e.phone = 'Company phone number is required'
     if (!streetAddress.trim()) e.streetAddress = 'Street address is required'
     if (!city.trim()) e.city = 'City is required'
     if (!stateCode) e.stateCode = 'Select a state'
     else if (!lgaCode) e.lgaCode = 'Select a local government area'
-    setErrors(e)
-    return Object.keys(e).length === 0
+    return e
+  }
+  const companyErrors = computeCompanyErrors()
+  const companyValid = Object.keys(companyErrors).length === 0
+  // Only show an error once the field was touched, or after Continue was pressed.
+  const errors = Object.fromEntries(
+    Object.entries(companyErrors).filter(([k]) => showAllErrors || touched[k]),
+  )
+
+  const validateCompany = () => {
+    setShowAllErrors(true)
+    return companyValid
   }
 
   const validateFactory = () => {
     const e = {}
     const started = factoryVatEnabled ||
-      [factoryName, factoryCode, factoryAddress, factoryState, factoryPhone].some((v) => v.trim())
+      [factoryName, factoryAddress, factoryState, factoryPhone].some((v) => v.trim())
 
     if (started) {
       if (!factoryName.trim()) e.factoryName = 'Factory name is required'
-      if (!factoryCode.trim()) e.factoryCode = 'Factory code is required'
       if (!factoryAddress.trim()) e.factoryAddress = 'Factory address is required'
       if (!factoryState.trim()) e.factoryState = 'State is required'
       if (!factoryPhone.trim()) e.factoryPhone = 'Factory phone number is required'
@@ -199,7 +216,7 @@ export default function Onboarding() {
   }
 
   const skipFactory = () => {
-    setFactoryName(''); setFactoryCode(''); setFactoryAddress(''); setFactoryState('')
+    setFactoryName(''); setFactoryAddress(''); setFactoryState('')
     setFactoryPhone(''); setFactoryVatRate(''); setFactoryVatEnabled(false)
     setFactoryVatRegistration(''); setFactoryStatus('ACTIVE')
     setFactoryErrors({})
@@ -255,7 +272,6 @@ export default function Onboarding() {
         stage = 'Factory setup'
         const res = await factoryApi.createFactory({
           name: factoryName.trim(),
-          code: factoryCode.trim(),
           address: factoryAddress.trim(),
           state: factoryState.trim(),
           phone: factoryPhone.trim(),
@@ -320,12 +336,12 @@ export default function Onboarding() {
             <div style={sectionStyle}>
               <SectionLabel>Business</SectionLabel>
               <div style={twoCol}>
-                <Input label="Trading name" size="lg" value={tradingName} onChange={(e) => setTradingName(e.target.value)} placeholder="e.g. Apex Industries Ltd" error={errors.tradingName} />
-                <Input label="Legal name" size="lg" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="e.g. Apex Industries Limited" error={errors.legalName} />
+                <Input label="Trading name" size="lg" value={tradingName} onChange={bind('tradingName', setTradingName)} placeholder="e.g. Apex Industries Ltd" error={errors.tradingName} />
+                <Input label="Legal name" size="lg" value={legalName} onChange={bind('legalName', setLegalName)} placeholder="e.g. Apex Industries Limited" error={errors.legalName} />
               </div>
               <div style={twoCol}>
                 <Input label="Registration number" hint="Optional" size="lg" value={registrationNumber} onChange={(e) => setRegistrationNumber(e.target.value)} placeholder="e.g. RC-1849302" />
-                <Input label="TIN" size="lg" value={tin} onChange={(e) => setTin(e.target.value)} placeholder="e.g. 33467982-0001" error={errors.tin} />
+                <Input label="TIN" hint="More than 6 characters — letters, numbers and hyphens" size="lg" value={tin} onChange={bind('tin', setTin)} placeholder="e.g. 33467982-0001" error={errors.tin} />
               </div>
               <Input label="VAT registration number" hint="Optional" size="lg" value={vatRegistrationNumber} onChange={(e) => setVatRegistrationNumber(e.target.value)} placeholder="e.g. NG-VAT-4471029" />
               <Input label="Business description" hint="Optional" size="lg" value={businessDescription} onChange={(e) => setBusinessDescription(e.target.value)} placeholder="e.g. Beverage manufacturing and distribution" />
@@ -334,17 +350,17 @@ export default function Onboarding() {
             <div style={sectionStyle}>
               <SectionLabel>Contact</SectionLabel>
               <div style={twoCol}>
-                <Input label="Company email" size="lg" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="info@company.com" error={errors.email} />
-                <Input label="Website" hint="Optional" size="lg" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://company.com" />
+                <Input label="Company email" size="lg" value={email} onChange={bind('email', setEmail)} placeholder="info@company.com" error={errors.email} />
+                <Input label="Website" hint="Optional — must start with https://" size="lg" value={website} onChange={bind('website', setWebsite)} placeholder="https://company.com" error={errors.website} />
               </div>
-              <PhoneField label="Company phone number" countryCode={phoneCountry} onCountryChange={setPhoneCountry} number={phoneNumber} onNumberChange={(e) => setPhoneNumber(e.target.value)} error={errors.phone} />
+              <PhoneField label="Company phone number" countryCode={phoneCountry} onCountryChange={(v) => { setPhoneCountry(v); touch('phone') }} number={phoneNumber} onNumberChange={bind('phone', setPhoneNumber)} error={errors.phone} />
             </div>
 
             <div style={sectionStyle}>
               <SectionLabel>Head office address</SectionLabel>
-              <Input label="Street address" size="lg" value={streetAddress} onChange={(e) => setStreetAddress(e.target.value)} placeholder="e.g. 12 Industrial Way" error={errors.streetAddress} />
+              <Input label="Street address" size="lg" value={streetAddress} onChange={bind('streetAddress', setStreetAddress)} placeholder="e.g. 12 Industrial Way" error={errors.streetAddress} />
               <div style={twoCol}>
-                <Input label="City" size="lg" value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g. Aba" error={errors.city} />
+                <Input label="City" size="lg" value={city} onChange={bind('city', setCity)} placeholder="e.g. Aba" error={errors.city} />
                 <Input label="Postal code" hint="Optional" size="lg" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} placeholder="e.g. 450001" />
               </div>
               <div style={twoCol}>
@@ -357,7 +373,7 @@ export default function Onboarding() {
                 </div>
                 <div>
                   <Dropdown
-                    label="Local government area" size="lg" value={lgaCode} onChange={setLgaCode} options={lgaOptions}
+                    label="Local government area" size="lg" value={lgaCode} onChange={(v) => { setLgaCode(v); touch('lgaCode') }} options={lgaOptions}
                     disabled={!stateCode}
                     placeholder={!stateCode ? 'Select a state first' : lgasLoading ? 'Loading areas…' : 'Select area'}
                   />
@@ -392,10 +408,7 @@ export default function Onboarding() {
               A factory is what stock, recipes and production runs are recorded against — nothing in the Factory module
               can be used until one exists. Add your first one now, or create it later from <b style={{ color: 'var(--text-strong)' }}>Factory › Factories</b>.
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 160px', gap: 14 }}>
-              <Input label="Factory name" size="lg" value={factoryName} onChange={(e) => setFactoryName(e.target.value)} placeholder="e.g. Ridgeway Factory A" error={factoryErrors.factoryName} />
-              <Input label="Factory code" size="lg" value={factoryCode} onChange={(e) => setFactoryCode(e.target.value)} placeholder="e.g. FA" error={factoryErrors.factoryCode} />
-            </div>
+            <Input label="Factory name" hint="The factory code is generated automatically" size="lg" value={factoryName} onChange={(e) => setFactoryName(e.target.value)} placeholder="e.g. Ridgeway Factory A" error={factoryErrors.factoryName} />
             <Input label="Factory address" size="lg" value={factoryAddress} onChange={(e) => setFactoryAddress(e.target.value)} placeholder="Street, city" error={factoryErrors.factoryAddress} />
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <Input label="State" size="lg" value={factoryState} onChange={(e) => setFactoryState(e.target.value)} placeholder="e.g. Lagos" error={factoryErrors.factoryState} />
@@ -443,7 +456,7 @@ export default function Onboarding() {
             <div>
               <div style={{ font: 'var(--type-eyebrow)', letterSpacing: 'var(--ls-widest)', textTransform: 'uppercase', color: 'var(--text-subtle)', marginBottom: 4 }}>First factory</div>
               {hasFactory ? (
-                [['Name', factoryName], ['Code', factoryCode || '—']].map(([k, v]) => (
+                [['Name', factoryName], ['Address', factoryAddress || '—']].map(([k, v]) => (
                   <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '9px 0', borderTop: '1px solid var(--border-subtle)', font: 'var(--type-ui)' }}>
                     <span style={{ color: 'var(--text-muted)' }}>{k}</span><span style={{ fontWeight: 600, color: 'var(--text-strong)', textAlign: 'right' }}>{v}</span>
                   </div>
@@ -452,6 +465,11 @@ export default function Onboarding() {
                 <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>No factory added — create one from Factory › Factories before registering stock.</div>
               )}
             </div>
+          </div>
+        )}
+        {step === 1 && showAllErrors && !companyValid && (
+          <div style={{ font: 'var(--type-caption)', color: 'var(--text-danger)' }}>
+            Fix the {Object.keys(companyErrors).length} highlighted field{Object.keys(companyErrors).length === 1 ? '' : 's'} to continue.
           </div>
         )}
         {loading ? (
@@ -463,7 +481,7 @@ export default function Onboarding() {
               {step === 2 && <Button variant="ghost" size="lg" onClick={skipBranch}>Skip this step</Button>}
               {step === 3 && <Button variant="ghost" size="lg" onClick={skipFactory}>Skip this step</Button>}
               {step < LAST_STEP
-                ? <Button size="lg" iconRight="chevron-right" onClick={goNext}>Continue</Button>
+                ? <Button size="lg" iconRight="chevron-right" onClick={goNext} disabled={step === 1 && showAllErrors && !companyValid}>Continue</Button>
                 : <Button size="lg" iconLeft="check" onClick={finish}>Complete setup</Button>}
             </div>
           </div>

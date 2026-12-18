@@ -164,7 +164,9 @@ export interface ListAllocationRunsResponse {
 export interface CreateAllocationRunCredentials {
     beneficiaryType: "CORRESPONDENT" | "DEALER";//defaults to dealer    
    periodMonth:string;
-   locationId:string
+   locationId?:string|null;
+   /** Admin/testing: calculate before the month has closed. */
+   allowOpenPeriod?:boolean;
 }
 
 
@@ -298,4 +300,145 @@ export interface PayAll_AllocationRunPaymentCredentials{
 
 export interface PayAll_AllocationRunPaymentResponse{
   data: AllocationRunPayment[];
+}
+
+export interface GetCorrespondentsReportsCredentials{
+  locationId: string;
+  from:string;
+  to:string;
+  correspondentId: string;
+  view:string;//rep or customer...default to rep
+}
+
+
+
+export interface GetCorrespondentsReportResponse {
+  data: {
+    view: "rep" | "customer";
+    reps: CorrespondentRep[] | null;
+    customers: CorrespondentCustomer[] | null;
+    stats: {
+      reps: number;
+      customersServed: number;
+      newCustomers: number;
+      revenue: number;
+      topRep: {
+        revenue: number;
+      };
+    };
+  };
+}
+
+export interface CorrespondentRep {
+  rep: string;
+  repCode: string;
+  region: string;
+  status: string;
+  customers: number;
+  newCustomers: number;
+  transactions: number;
+  units: number;
+  revenue: number;
+  sharePct: number;
+  pendingConfirmationValue: number;
+}
+
+export interface CorrespondentCustomer {
+  rep: string;
+  repCode: string;
+  customer: string;
+  customerCode: string;
+  newCustomer: boolean;
+  transactions: number;
+  units: number;
+  revenue: number;
+  pendingConfirmationValue: number;
+}
+
+
+// GET /communication/reports/commissions takes only these filters.
+export interface GetCommissionsReportCredentials{
+  from:string;
+  to:string;
+  beneficiaryType?: "DEALER" | "CORRESPONDENT"; // server default: CORRESPONDENT
+  beneficiaryId?: string;//THE ID OF THE CORRESPONDENT OR DEALER
+  status?: string;
+  page?: number;
+  size?: number;
+}
+
+
+export interface GetCommissionsReportResponse {
+  data: {
+    items: CommissionReportItem[];
+    page: number;
+    size: number;
+    totalItems: number;
+    totalPages: number;
+    totalIsEstimate: boolean;
+    facets: Record<string, {
+      value: string;
+      label: string;
+      count: number;
+    }[]>;
+    summary: Record<string, unknown>;
+    meta: {
+      appliedFilters: Record<string, string>;
+      ignoredQualifiers: string[];
+      suggestions: string[];
+      matches: Record<string, {
+        field: string;
+        snippet: string;
+      }[]>;
+    };
+  };
+}
+
+export interface CommissionReportItem {
+  agent: string;
+  code: string;
+  region: string;
+  period: string;
+  sales: number;
+  earned: number;
+  paid: number;
+  outstanding: number;
+  status: string;
+}
+
+/** GET /communication/reports/accrued */
+export interface GetAccruedReportCredentials {
+  beneficiaryType?: "CORRESPONDENT" | "DEALER";
+  periodMonth?: string; // YYYY-MM
+  locationId?: string;
+}
+
+export interface AccruedLine {
+  itemCode: string;
+  product: string;
+  qtySold: number;
+  qtyReturned: number;
+  netQty: number;
+  salesValue: number;
+  rateType: string | null;
+  unitRate: number | null;
+  commission: number;
+  eligible: string;
+}
+
+export interface AccruedBeneficiary {
+  beneficiary: { id: string; code?: string; name: string; type?: string };
+  region: string | null;
+  commission: number;
+  lines: AccruedLine[];
+}
+
+export interface GetAccruedReportResponse {
+  data: {
+    periodMonth: string;
+    beneficiaryType: string;
+    periodClosed: boolean;
+    totalAccrued: number;
+    beneficiaries: AccruedBeneficiary[];
+  };
 }

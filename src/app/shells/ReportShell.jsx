@@ -20,7 +20,7 @@ export function ReportShell({
   tableTitle = 'Results', tableActions, emptyTitle = 'No records for these filters',
   emptyDescription = 'Adjust the filters above and generate again.',
   footnote, children, wide, pageSize, exportLabel = 'Export',
-  pagination
+  pagination, onRowClick
 }) {
   const [values, setValues] = useState(filterValues || {})
   const current = filterValues || values
@@ -100,6 +100,7 @@ export function ReportShell({
       totals={totals}
       pageSize={pageSize}
       pagination={pagination}
+      onRowClick={onRowClick}
       stickyHeader={false}
       style={{ border: 'none', borderRadius: 0 }}
     />

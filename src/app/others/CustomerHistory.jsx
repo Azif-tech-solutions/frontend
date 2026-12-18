@@ -454,7 +454,7 @@ export default function CustomerHistory({ leaf, moduleLabel, parentLabel, onNavi
               <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
                 <Badge tone="brand">{c.typeLabel || pretty(c.type)}</Badge>
                 <Badge tone={c.status === 'ACTIVE' ? 'success' : 'warning'}>{pretty(c.status)}</Badge>
-                {c.isTemporary && <Badge tone="warning">Temporary</Badge>}
+                {(c.temporary ?? c.isTemporary) && <Badge tone="warning">Temporary</Badge>}
               </div>
               <Details items={[
                 ['Code', c.code], ['Name', c.name], ['Phone', c.phone], ['Email', c.email],

@@ -1,6 +1,44 @@
-import { useState } from 'react'
+// Overview.jsx — the company home screen: quick actions and live figures for
+// today (sales, money owed, goods owed, open alerts, customers), each pulled
+// from the endpoint behind the page it links to.
+import { useEffect, useState } from 'react'
 import { Icon } from '../ds/components/core/Icon.jsx'
 import { useStore } from './store.jsx'
+import { fmt, moneyShort } from './utils.js'
+import CashierApi from '../api/CashierApi.ts'
+import InvoiceApi from '../api/InvoiceApi.ts'
+import HistoryApi from '../api/HistoryApi.ts'
+import CustomerApi from '../api/CustomerApi.ts'
+
+const cashierApi = new CashierApi()
+const invoiceApi = new InvoiceApi()
+const historyApi = new HistoryApi()
+const customerApi = new CustomerApi()
+
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** Each figure is loaded on its own; one that fails (e.g. no permission) just shows a dash. */
+function useFigures() {
+  const [f, setF] = useState({})
+  useEffect(() => {
+    let cancelled = false
+    const day = ymd(new Date())
+    const monthStart = ymd(new Date(new Date().getFullYear(), new Date().getMonth(), 1))
+    const put = (key) => (res) => { if (!cancelled) setF((s) => ({ ...s, [key]: res?.data ?? null })) }
+    const fail = (key) => () => { if (!cancelled) setF((s) => ({ ...s, [key]: false })) }
+    cashierApi.getCashierReportsSalesDaily({ from: day, to: day }).then(put('today'), fail('today'))
+    cashierApi.getCashierReportsSalesDaily({ from: monthStart, to: day }).then(put('month'), fail('month'))
+    invoiceApi.listReceivables({ page: 0, size: 1 }).then(put('receivables'), fail('receivables'))
+    cashierApi.getPendingSupply({ page: 0, size: 1 }).then(put('supply'), fail('supply'))
+    historyApi.getAuditAlerts({ status: 'OPEN', page: 0, size: 1 }).then(put('alerts'), fail('alerts'))
+    customerApi.getCustomerStats().then(put('customers'), fail('customers'))
+    return () => { cancelled = true }
+  }, [])
+  return f
+}
+
+/** undefined while loading, false when it failed. */
+const show = (v, fn) => (v === undefined ? '…' : v === false || v === null ? '—' : fn(v))
 
 function Kpi({ icon, label, value, foot }) {
   return (
@@ -61,12 +99,10 @@ function QuickAction({ icon, title, description, onClick, urgent }) {
 }
 
 export default function Overview({ onNavigate }) {
-  const { branches, factories, stockEntries } = useStore()
-
-  const noFactories = factories.length === 0
-  const locationCount = branches.length || 1
-  const rawCount = stockEntries.filter((e) => e.category === 'raw').length
-  const finishedCount = stockEntries.filter((e) => e.category === 'finished').length
+  const { factories, activeFactory, activeShowroom } = useStore()
+  const f = useFigures()
+  const go = (id, label) => onNavigate({ id, view: id, label })
+  const noFactories = factories.length === 0 && !activeFactory && !activeShowroom
 
   return (
     <div style={{ padding: '28px 32px 48px', maxWidth: 'var(--content-max)' }}>
@@ -79,51 +115,27 @@ export default function Overview({ onNavigate }) {
           <span style={{ font: 'var(--fw-bold) var(--text-md)/1 var(--font-ui)', letterSpacing: 'var(--ls-tight)', color: 'var(--brand)' }}>Quick actions</span>
         </div>
         <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)', marginBottom: 16 }}>
-          {noFactories
-            ? 'Start with a factory — the Factory module records everything against one.'
-            : 'The things you will do most — start here.'}
+          {noFactories ? 'Start with a factory: the Factory module records everything against one.' : 'The things you will do most. Start here.'}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14 }}>
-          <QuickAction
-            icon="factory"
-            title={noFactories ? 'Create your first factory' : 'Create aa factory'}
-            description={noFactories
-              ? 'Required before stock can be registered or any Factory screen used.'
-              : 'Add another production site to the register.'}
-            urgent={noFactories}
-            onClick={() => {
-            onNavigate({ id: 'ai.eri', view: 'ai.eri',  })
-              // onNavigate({ id: 'f.factories', view: 'factories', label: 'Factories' })
-            }
-            }
-          />
-          <QuickAction
-            icon="package"
-            title="Register stock"
-            description="Add finished products or raw materials to a factory."
-            onClick={() => onNavigate({ view: 'stockregister', id: 'stockregister', label: 'Stock Registration' })}
-          />
-          <QuickAction
-            icon="clipboard-list"
-            title="View stock records"
-            description="Browse everything submitted, by factory or category."
-            onClick={() => onNavigate({ view: 'stockrecords', id: 'stockrecords', label: 'Stock Records' })}
-          />
-          <QuickAction
-            icon="building-2"
-            title="Manage branches"
-            description="Add locations beyond your primary company address."
-            onClick={() => onNavigate({ id: 's.branches', view: 'branches', label: 'Branches' })}
-          />
+          {noFactories && (
+            <QuickAction icon="factory" title="Create your first factory" description="Required before stock can be registered or any Factory screen used." urgent onClick={() => onNavigate({ id: 'f.factories', view: 'factories', label: 'Factories' })} />
+          )}
+          <QuickAction icon="scan-line" title="Ring up a sale" description="Open the POS on your till and sell." onClick={() => go('m.pos', 'POS')} />
+          <QuickAction icon="file-text" title="Pro-forma invoice" description="Quote a customer before the sale." onClick={() => go('c.proforma', 'Pro-Forma Invoice')} />
+          <QuickAction icon="circle-check-big" title="Money owed" description="Open invoices, ageing and payments." onClick={() => go('i.status', 'Status & Payment Tracking')} />
+          <QuickAction icon="package" title="Register stock" description="Add finished products or raw materials to a factory." onClick={() => go('f.register', 'Stock Register')} />
         </div>
       </section>
 
       <div style={{ font: 'var(--type-eyebrow)', letterSpacing: 'var(--ls-widest)', textTransform: 'uppercase', color: 'var(--text-subtle)', marginBottom: 10 }}>Where the business stands today</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 14 }}>
-        <Kpi icon="building-2" label="Locations" value={locationCount} foot={branches.length ? `${branches.length} branch${branches.length === 1 ? '' : 'es'}` : 'Company is the primary location'} />
-        <Kpi icon="factory" label="Factories" value={factories.length} foot={factories.length ? 'registered so far' : 'none yet — create one to begin'} />
-        <Kpi icon="package" label="Finished products" value={finishedCount} foot="stock entries recorded" />
-        <Kpi icon="flask-conical" label="Raw materials" value={rawCount} foot="stock entries recorded" />
+        <Kpi icon="shopping-cart" label="Sales today" value={show(f.today, (d) => moneyShort(d.stats?.netSales))} foot={show(f.today, (d) => `${fmt(d.stats?.transactions)} transactions · ${fmt(d.stats?.units)} units`)} />
+        <Kpi icon="calendar" label="Sales this month" value={show(f.month, (d) => moneyShort(d.stats?.netSales))} foot={show(f.month, (d) => `${fmt(d.stats?.transactions)} transactions · avg ${moneyShort(d.stats?.averageTransaction)}`)} />
+        <Kpi icon="file-warning" label="Owed to us" value={show(f.receivables, (d) => moneyShort(d.summary?.outstandingTotal))} foot={show(f.receivables, (d) => `${moneyShort(d.summary?.overdueTotal)} overdue on ${fmt(d.summary?.overdueCount)} invoices`)} />
+        <Kpi icon="truck" label="Goods still owed" value={show(f.supply, (d) => fmt(d.summary?.unitsOutstanding))} foot={show(f.supply, (d) => `units across ${fmt(d.summary?.invoicesPending)} sales`)} />
+        <Kpi icon="shield-alert" label="Open audit alerts" value={show(f.alerts, (d) => fmt(d.totalItems))} foot="waiting to be investigated or dismissed" />
+        <Kpi icon="users" label="Customers" value={show(f.customers, (d) => fmt(d.total))} foot={show(f.customers, (d) => `${fmt(d.dealers)} dealers · wallets hold ${moneyShort(d.walletBalanceTotal)}`)} />
       </div>
     </div>
   )

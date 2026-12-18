@@ -94,10 +94,10 @@ export class ApiError extends Error {
  */
 export class BaseApi {
   // `protected` = accessible in this class and subclasses, but not from outside.
-  protected backendBaseUrl: string;
-  protected frontendBaseUrl: string;
-  protected apiVersion: string;
-  protected resource: string;
+  public backendBaseUrl: string;
+  public frontendBaseUrl: string; 
+  public apiVersion: string;
+  public resource: string;
 
   constructor(config: ApiConfig = {}) {
     // Fetch the environment-specific URLs once.
@@ -125,7 +125,7 @@ export class BaseApi {
     .join("/")
     .replace(/^(https?):\/(?!\/)/, "$1://");
 }
-
+ 
 
   /**
    * Default headers sent with every request.
@@ -236,7 +236,7 @@ private async send<T = unknown>(
     }
   }
 
-  private refreshTokens(): Promise<void> {
+  protected refreshTokens(): Promise<void> {
     BaseApi.refreshPromise ??= this.doRefresh().finally(() => {
       BaseApi.refreshPromise = null;
     });

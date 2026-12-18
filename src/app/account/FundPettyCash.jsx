@@ -169,6 +169,7 @@ export default function FundPettyCash({ leaf, moduleLabel, parentLabel }) {
   const [transferOrChequeReference, setTransferOrChequeReference] =
     useState('')
   const [authorisedBy, setAuthorisedBy] = useState('')
+  const [depositorName, setDepositorName] = useState('')
   const [description, setDescription] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -375,6 +376,7 @@ export default function FundPettyCash({ leaf, moduleLabel, parentLabel }) {
         fundingDate,
         transferOrChequeReference: transferOrChequeReference.trim(),
         authorisedBy: authorisedBy.trim(),
+        depositorName: depositorName.trim() || undefined,
         description: description.trim(),
       })
       showToast(
@@ -386,6 +388,7 @@ export default function FundPettyCash({ leaf, moduleLabel, parentLabel }) {
       setSourceCashAccountId('')
       setAmount('')
       setTransferOrChequeReference('')
+      setDepositorName('')
       setDescription('')
 
       // refresh history + petty cash balance
@@ -459,6 +462,20 @@ export default function FundPettyCash({ leaf, moduleLabel, parentLabel }) {
       label: 'Authorised by',
       width: 150,
       render: (r) => r.authorisedBy || '—',
+    },
+    {
+      // The person who physically brought the money in (minutes §3.7).
+      key: 'depositorName',
+      label: 'Deposited by',
+      width: 150,
+      render: (r) => r.depositorName || '—',
+    },
+    {
+      // Who recorded the funding — completes the audit trail (minutes §3.7).
+      key: 'fundedBy',
+      label: 'Recorded by',
+      width: 160,
+      render: (r) => r.fundedBy?.name || r.fundedBy?.email || '—',
     },
     {
       key: 'status',
@@ -662,6 +679,13 @@ export default function FundPettyCash({ leaf, moduleLabel, parentLabel }) {
               placeholder="e.g. M. Okonkwo"
               value={authorisedBy}
               onChange={(e) => setAuthorisedBy(val(e))}
+            />
+            <Input
+              label="Deposited by"
+              hint="Optional — who brought the money in"
+              placeholder="e.g. T. Adeyemi"
+              value={depositorName}
+              onChange={(e) => setDepositorName(val(e))}
             />
           </FieldSet>
           <div style={{ marginTop: 14 }}>

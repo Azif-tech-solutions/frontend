@@ -206,4 +206,14 @@ export default class ShowroomApi extends BaseApi {
     });
     return data;
   }
+
+  /** GET /showroom/returns/{id} — one return with its lines and the wallet effect. */
+  async getShowroomReturn(id: string) {
+    return this.request<any>(`/returns/${id}`, { method: "GET", auth: true });
+  }
+
+  /** POST /showroom/returns/{id}/reverse — only while the credit is unspent and the goods are still there. */
+  async reverseShowroomReturn(id: string, reason: string) {
+    return this.request<any>(`/returns/${id}/reverse`, { method: "POST", auth: true, body: { reason } });
+  }
 }

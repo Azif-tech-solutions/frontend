@@ -33,7 +33,7 @@ export default class TenantApi extends BaseApi {
 
   async changeTenantMemberStatus(userId:string,b: TenantMemberStatusChangeCredentials) {
     const data = await this.request<CreateTenantMemberResponse>(`/members/${userId}/status`, {
-      method: "POST",
+      method: "PUT",
       auth: true,
       body: b,
     });
@@ -41,6 +41,26 @@ export default class TenantApi extends BaseApi {
   }
 
 
+
+  /** PUT /tenants/members/{userId}/roles/{roleId} — give a member a different role. */
+  async assignTenantMemberRole(userId: string, roleId: string) {
+    return this.request<CreateTenantMemberResponse>(`/members/${userId}/roles/${roleId}`, {
+      method: "PUT",
+      auth: true,
+    });
+  }
+
+  /**
+   * PUT /tenants/members/{userId}/location — limit a member to one factory or
+   * showroom (either id is accepted), or null for all locations.
+   */
+  async setTenantMemberLocation(userId: string, locationId: string | null) {
+    return this.request<CreateTenantMemberResponse>(`/members/${userId}/location`, {
+      method: "PUT",
+      auth: true,
+      body: { locationId },
+    });
+  }
 
    async getRoleList() {
     const data = await this.request<RoleListResponse>("/roles", {

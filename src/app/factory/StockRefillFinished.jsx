@@ -285,10 +285,10 @@ const inventoryApi = new InventoryApi()
 const blank = () => ({ id: Math.random().toString(36).slice(2), product: '', qty: '', batch: '' })
 
 export default function StockRefillFinished({ leaf, moduleLabel, parentLabel, onNavigate, draftId }) {
-  const { showToast, user, company, refillDrafts, saveDraft, deleteDraft, refills, postRefill, factories, categories, units } = useStore()
+  const { showToast, user, company, refillDrafts, saveDraft, deleteDraft, refills, postRefill, factories, categories, units, activeFactory } = useStore()
   let recentRefills=[]
   // Opened from Saved Drafts: start on the factory the draft was saved against.
-  const [factoryId, setFactoryId] = useState(() => (draftId && refillDrafts.find((d) => d.id === draftId)?.factoryId) || '')
+  const [factoryId, setFactoryId] = useState(() => (draftId && refillDrafts.find((d) => d.id === draftId)?.factoryId) || activeFactory?.id || '')
   const [items, setItems] = useState([]) // this factory's finished products, in the store's product shape
   const [reloadKey, setReloadKey] = useState(0) // bump to re-request the items (refreshes "On hand")
   const [notes, setNotes] = useState('')

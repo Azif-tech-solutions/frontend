@@ -149,12 +149,67 @@ export default class InvoiceApi extends BaseApi {
     }
 
     async getInvoiceHistoryFilter(){
-      const data = await this.request<InvoiceHistoryFilterResponse>("/invoices/filter", {
+      const data = await this.request<InvoiceHistoryFilterResponse>("/invoices/filters", {
         method: "GET",
         auth: true,
       });
       return data;
     }
-  }
 
+    /** GET /invoicing/receivables — open invoices (issued, balance due), most overdue first. */
+    async listReceivables(q: any) {
+      return this.request<any>("/receivables", { method: "GET", auth: true, query: q });
+    }
 
+    /** GET /invoicing/deliveries — issued invoices with their e-mail state (SENT, FAILED, NO_EMAIL, NOT_SENT). */
+    async listDeliveries(q: any) {
+      return this.request<any>("/deliveries", { method: "GET", auth: true, query: q });
+    }
+
+    /** GET /invoicing/invoices/voided — voided invoices with reason, who voided them and the replacement. */
+    async listVoidedInvoices(q: any) {
+      return this.request<any>("/invoices/voided", { method: "GET", auth: true, query: q });
+    }
+
+    /** GET /invoicing/credit-notes */
+    async listCreditNotes(q: any) {
+      return this.request<any>("/credit-notes", { method: "GET", auth: true, query: q });
+    }
+
+    /** GET /invoicing/debtors — one row per customer with an open balance. */
+    async listDebtors(q: any) {
+      return this.request<any>("/debtors", { method: "GET", auth: true, query: q });
+    }
+
+    /** GET /invoicing/debtors/{customerId} — one debtor's account and invoice history. */
+    async getDebtor(customerId: string, q: any = {}) {
+      return this.request<any>(`/debtors/${customerId}`, { method: "GET", auth: true, query: q });
+    }
+
+    /** GET /invoicing/invoices/lookup-source?ref= — the invoice for a sale (TXN-…) or pro-forma (PF-…). */
+    async lookupInvoiceBySource(ref: string) {
+      return this.request<any>("/invoices/lookup-source", { method: "GET", auth: true, query: { ref } });
+    }
+
+    /** DELETE /invoicing/invoices/{id} — discard a draft (drafts have no number). */
+    async discardDraft(id: string) {
+      return this.request<any>(`/invoices/${id}`, { method: "DELETE", auth: true });
+    }
+
+    /** GET /invoicing/invoices/{id}/invoice.pdf */
+    async fetchInvoicePdf(id: string) {
+      return this.requestBlob(`api/v1/invoicing/invoices/${id}/invoice.pdf`, "application/pdf");
+    }
+
+    /** GET /invoicing/credit-notes/{id}/credit-note.pdf */
+    async fetchCreditNotePdf(id: string) {
+      return this.requestBlob(`api/v1/invoicing/credit-notes/${id}/credit-note.pdf`, "application/pdf");
+    }
+
+    /** GET /invoicing/invoices/export.zip — PDFs of every invoice the same filters select. */
+    async exportInvoicesZip(q: Record<string, unknown>) {
+      const params = new URLSearchParams();
+      Object.entries(q || {}).forEach(([k, v]) => { if (v !== undefined && v !== "") params.set(k, String(v)); });
+      return this.requestBlob(`api/v1/invoicing/invoices/export.zip?${params.toString()}`, "application/zip");
+    }
+}

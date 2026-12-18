@@ -1,96 +1,103 @@
+// TradeReport.jsx — Factory › Trade › Trade Report (PRD 5.1.26)
+// Every factory-to-factory trade offer and its outcome (GET /factory/trades).
+// Offers are made under Trade Offer and answered under Pending Trades.
+import { useEffect, useState } from 'react'
 import { Badge } from '../../ds/components/core/Badge.jsx'
+import Loader from '../../ds/components/core/Loader.jsx'
+import SearchableSelect from '../../ds/components/core/SearchableSelect.jsx'
+import { Segmented } from '../../ds/components/navigation/Segmented.jsx'
 import { ReportShell } from '../shells/ReportShell.jsx'
-import { factories, factoryTrades, materialPosition, tradeReasons } from '../sample.js'
-import { fmt, money, moneyShort } from '../utils.js'
+import { useStore } from '../store.jsx'
+import { fmt, fmtDate, fmtDateTime } from '../utils.js'
+import FactoryApi from '../../api/FactoryApi.ts'
+import { PAGE_SIZE, usePagedList, searchFactories, sentence, FORBIDDEN_EMPTY } from '../listing.js'
 
-const STATUS_TONE = { Pending: 'warning', Open: 'info', Accepted: 'success', Rejected: 'danger', Withdrawn: 'neutral' }
+const factoryApi = new FactoryApi()
+const fetchTrades = (q) => factoryApi.listTradeOffers(q)
 
-/** Days between the offer and the response, for measuring how quickly trades clear. */
-function turnaround(t) {
-  if (!t.responded) return null
-  const parse = (d) => new Date(d.replace(/(\d+) (\w+) (\d+)/, '$2 $1, $3'))
-  return Math.round((parse(t.responded) - parse(t.offered)) / 86400000)
+const STATUSES = [
+  { value: '', label: 'All' },
+  { value: 'PENDING', label: 'Awaiting response' },
+  { value: 'ACCEPTED', label: 'Accepted' },
+  { value: 'REJECTED', label: 'Rejected' },
+]
+const STATUS_TONE = { PENDING: 'warning', ACCEPTED: 'success', REJECTED: 'danger', EXPIRED: 'neutral', WITHDRAWN: 'neutral' }
+
+/** How many trades each outcome has, for the stat tiles (one small request per status). */
+function useStatusCounts(locationId) {
+  const [counts, setCounts] = useState({})
+  useEffect(() => {
+    let cancelled = false
+    Promise.all(
+      ['PENDING', 'ACCEPTED', 'REJECTED'].map((status) =>
+        factoryApi.listTradeOffers({ locationId, status, page: 0, size: 1 })
+          .then((res) => [status, res?.data?.totalItems ?? 0])
+          .catch(() => [status, null]),
+      ),
+    ).then((pairs) => { if (!cancelled) setCounts(Object.fromEntries(pairs)) })
+    return () => { cancelled = true }
+  }, [locationId])
+  return counts
 }
 
 export default function TradeReport({ leaf, moduleLabel, parentLabel }) {
-  const rows = factoryTrades.map((t) => {
-    const p = materialPosition[t.code]
-    return {
-      ...t,
-      material: p.name,
-      unit: p.unit,
-      unitCost: p.unitCost,
-      value: t.qty * p.unitCost,
-      turnaround: turnaround(t),
-    }
-  })
+  const { activeFactory } = useStore()
+  const [factory, setFactory] = useState(null)
+  const [status, setStatus] = useState('')
+  const [page, setPage] = useState(0)
+  // Inside a factory the backend already limits the list to that factory.
+  const locationId = activeFactory ? undefined : factory?.id
 
-  const accepted = rows.filter((t) => t.status === 'Accepted')
-  const rejected = rows.filter((t) => t.status === 'Rejected')
-  const acceptedValue = accepted.reduce((n, t) => n + t.value, 0)
-  const responded = rows.filter((t) => t.turnaround != null)
-  const avgTurnaround = responded.length
-    ? (responded.reduce((n, t) => n + t.turnaround, 0) / responded.length).toFixed(1)
-    : '—'
+  const { data, items, loading, forbidden } = usePagedList(
+    fetchTrades,
+    { locationId, status, page, size: PAGE_SIZE },
+    'Could not load trades',
+  )
+  const counts = useStatusCounts(locationId)
+  const decided = (counts.ACCEPTED || 0) + (counts.REJECTED || 0)
+  const acceptRate = decided ? Math.round(((counts.ACCEPTED || 0) / decided) * 100) : null
 
   const columns = [
-    { key: 'ref', label: 'Trade ref.', width: 110, mono: true },
-    { key: 'offered', label: 'Offer date', width: 125 },
-    {
-      key: 'responded', label: 'Response date', width: 135,
-      render: (t) => (t.responded || <span style={{ color: 'var(--text-subtle)' }}>Awaiting</span>),
-    },
-    {
-      key: 'turnaround', label: 'Turnaround', width: 120, align: 'right', mono: true,
-      render: (t) => (t.turnaround == null ? '—' : `${t.turnaround} d`),
-    },
-    { key: 'from', label: 'Offering factory', width: 150 },
-    { key: 'to', label: 'Receiving factory', width: 155 },
-    {
-      key: 'direction', label: 'Direction', width: 120,
-      render: (t) => <Badge tone={t.direction === 'Outgoing' ? 'neutral' : 'brand'}>{t.direction}</Badge>,
-    },
-    { key: 'material', label: 'Raw material', width: 235 },
-    { key: 'qty', label: 'Quantity', width: 120, align: 'right', mono: true, render: (t) => fmt(t.qty) },
-    { key: 'unit', label: 'Unit', width: 105 },
-    { key: 'unitCost', label: 'Unit value', width: 145, align: 'right', mono: true, render: (t) => money(t.unitCost) },
-    { key: 'value', label: 'Total value', width: 165, align: 'right', mono: true, render: (t) => money(t.value) },
-    { key: 'reason', label: 'Reason offered', width: 225 },
-    { key: 'status', label: 'Outcome', width: 120, render: (t) => <Badge tone={STATUS_TONE[t.status]}>{t.status}</Badge> },
-    {
-      key: 'respondedBy', label: 'Responded by', width: 180,
-      render: (t) => (t.respondedBy || <span style={{ color: 'var(--text-subtle)' }}>—</span>),
-    },
+    { key: 'ref', label: 'Reference', width: 100, mono: true },
+    { key: 'offeredAt', label: 'Offered', width: 160, render: (t) => (t.offeredAt ? fmtDateTime(t.offeredAt) : '—') },
+    { key: 'from', label: 'From factory', width: 180, render: (t) => t.fromLocation?.name || '—' },
+    { key: 'to', label: 'To factory', width: 180, render: (t) => t.toLocation?.name || '—' },
+    { key: 'material', label: 'Raw material', width: 220, render: (t) => `${t.stockItem?.name || '—'}${t.stockItem?.code ? ` · ${t.stockItem.code}` : ''}` },
+    { key: 'quantity', label: 'Quantity', width: 110, align: 'right', mono: true, render: (t) => fmt(t.quantity) },
+    { key: 'reason', label: 'Reason', width: 150, render: (t) => sentence(t.reason) },
+    { key: 'expiresAt', label: 'Offer expires', width: 130, render: (t) => (t.expiresAt ? fmtDate(t.expiresAt) : '—') },
+    { key: 'status', label: 'Outcome', width: 150, render: (t) => <Badge tone={STATUS_TONE[t.status] || 'neutral'}>{sentence(t.status)}</Badge> },
   ]
 
   return (
     <ReportShell
       wide
-      crumbs={[moduleLabel, parentLabel]}
+      crumbs={[moduleLabel, parentLabel].filter(Boolean)}
       title={leaf?.label || 'Trade Report'}
-      icon={leaf?.icon}
-      description="Complete history of inter-factory trade activity, with offer and response dates and full raw material detail for every exchange — an audit trail of material movement between factories."
-      filters={[
-        { key: 'factory', label: 'Factory', type: 'select', options: factories },
-        { key: 'direction', label: 'Direction', type: 'select', options: [{ value: 'in', label: 'Incoming' }, { value: 'out', label: 'Outgoing' }] },
-        { key: 'status', label: 'Outcome', type: 'select', options: [{ value: 'accepted', label: 'Accepted' }, { value: 'rejected', label: 'Rejected' }, { value: 'pending', label: 'Awaiting response' }] },
-        { key: 'reason', label: 'Reason', type: 'select', options: tradeReasons },
-        { key: 'from', label: 'Date from', type: 'date' },
-        { key: 'to', label: 'Date to', type: 'date' },
-      ]}
+      icon={leaf?.icon || 'repeat'}
+      description="Every inter-factory trade offer, who offered which raw material to whom, and how it was answered: an audit trail of material moving between factories."
       stats={[
-        { label: 'Trades recorded', value: String(rows.length) },
-        { label: 'Accepted', value: String(accepted.length), delta: `${Math.round((accepted.length / rows.length) * 100)}% of trades` },
-        { label: 'Value redistributed', value: moneyShort(acceptedValue), hint: 'Avoided external purchase' },
-        { label: 'Average turnaround', value: `${avgTurnaround} days`, hint: `${rejected.length} rejected` },
+        { label: 'Trades', value: fmt(data?.totalItems ?? 0), hint: status ? sentence(status) : 'all outcomes' },
+        { label: 'Awaiting response', value: counts.PENDING == null ? '—' : fmt(counts.PENDING), tone: counts.PENDING ? 'warning' : undefined },
+        { label: 'Accepted', value: counts.ACCEPTED == null ? '—' : fmt(counts.ACCEPTED), hint: acceptRate == null ? undefined : `${acceptRate}% of answered` },
+        { label: 'Rejected', value: counts.REJECTED == null ? '—' : fmt(counts.REJECTED) },
       ]}
       columns={columns}
-      rows={rows}
-      totals={{ ref: 'Total', value: money(rows.reduce((n, t) => n + t.value, 0)) }}
-      tableTitle="Inter-factory trade history"
-      emptyTitle="No trade activity in this period"
-      emptyDescription="Widen the date range or clear the outcome filter, then generate again."
-      footnote="Value redistributed counts accepted trades only — material moved internally rather than bought from a supplier. Rejected and withdrawn offers are retained for audit."
-    />
+      rows={items}
+      tableTitle="Trade offers"
+      pagination={{ page, pageCount: data?.totalPages || 0, pageSize: PAGE_SIZE, total: data?.totalItems || 0, onPage: setPage }}
+      tableActions={
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          {!activeFactory && (
+            <SearchableSelect label="Factory" value={factory} onChange={(v) => { setPage(0); setFactory(v) }} fetcher={searchFactories} getOptionLabel={(l) => l.name || l.code} getOptionValue={(l) => l.id} placeholder="All factories" width={200} />
+          )}
+          <Segmented options={STATUSES} value={status} onChange={(v) => { setPage(0); setStatus(v) }} size="sm" />
+        </div>
+      }
+      {...(forbidden ? FORBIDDEN_EMPTY : { emptyTitle: 'No trades', emptyDescription: 'No trade offer matches these filters.' })}
+      footnote="Offers are made under Factory › Trade › Trade Offer and answered under Pending Trades. An accepted offer moves the material from the offering factory to the receiving one."
+    >
+      {loading && <Loader label="Loading trades…" />}
+    </ReportShell>
   )
 }

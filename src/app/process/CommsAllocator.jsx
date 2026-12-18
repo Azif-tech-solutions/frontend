@@ -162,6 +162,7 @@ import { Select } from '../../ds/components/forms/Select.jsx'
 import { Segmented } from '../../ds/components/navigation/Segmented.jsx'
 import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
 import Loader from '../../ds/components/core/Loader.jsx'
+import { Switch } from '../../ds/components/forms/Switch.jsx'
 import { ReportTable } from '../../ds/components/data/ReportTable.jsx'
 import { RegisterShell } from '../shells/RegisterShell.jsx'
 import { FormShell } from '../shells/FormShell.jsx'
@@ -171,9 +172,11 @@ import { useStore } from '../store.jsx'
 import { fmt, fmtDate, money } from '../utils.js'
 import CommunicationApi from '../../api/CommunicationApi.js'
 import ShowroomApi from '../../api/ShowroomApi.js'
+import AccountApi from '../../api/AccountApi.js'
 
 const communicationApi = new CommunicationApi()
 const showroomApi = new ShowroomApi()
+const accountApi = new AccountApi()
 
 const PAGE_SIZE = 20
 const PAYMENTS_PAGE_SIZE = 100
@@ -188,6 +191,43 @@ const PAY_METHODS = [
   { value: 'CASH', label: 'Cash' },
   { value: 'WALLET', label: 'Wallet' },
 ]
+
+/** Bank and cash accounts a commission can be paid from, as Select options. */
+function usePayingAccounts() {
+  const [bank, setBank] = useState([])
+  const [cash, setCash] = useState([])
+  useEffect(() => {
+    let cancelled = false
+    accountApi
+      .listBankAccounts({})
+      .then((res) => {
+        if (cancelled) return
+        const list = Array.isArray(res?.data) ? res.data : res?.data?.items || []
+        setBank(list.map((a) => ({
+          value: a.id,
+          label: `${a.code ? `${a.code} · ` : ''}${a.bankName || a.accountName || 'Bank account'} ${a.accountNumberMasked || ''}`.trim(),
+        })))
+      })
+      .catch(() => {})
+    accountApi
+      .listCashAccounts({})
+      .then((res) => {
+        if (cancelled) return
+        const list = Array.isArray(res?.data) ? res.data : res?.data?.items || []
+        setCash(list.map((a) => ({
+          value: a.id,
+          label: `${a.code ? `${a.code} · ` : ''}${a.name || 'Cash account'}${a.location?.name ? ` (${a.location.name})` : ''}`,
+        })))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [])
+  return { bank, cash }
+}
+
+/** The account the money leaves from must be named for bank and cash payments. */
+const accountMissing = (method, bankId, cashId) =>
+  (method === 'BANK' && !bankId) || (method === 'CASH' && !cashId)
 
 const VIEWS = [
   { value: 'beneficiary', label: 'By beneficiary' },
@@ -250,6 +290,15 @@ const isSameDay = (iso) => {
   )
 }
 
+const RUN_STATUSES = [
+  { value: '', label: 'All statuses' },
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'PART_PAID', label: 'Part paid' },
+  { value: 'PAID', label: 'Paid' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+]
+
 const todayMonth = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
@@ -263,7 +312,11 @@ function CreateRunForm({ crumbs, locations, onBack, onCreated }) {
   const [beneficiaryType, setBeneficiaryType] = useState('DEALER')
   const [periodMonth, setPeriodMonth] = useState(todayMonth())
   const [locationId, setLocationId] = useState('') // optional
+  const [allowOpenPeriod, setAllowOpenPeriod] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+
+  // A run is normally only allowed once the month has ended (PERIOD_NOT_CLOSED otherwise).
+  const periodOpen = periodMonth && periodMonth >= todayMonth()
 
   const missing = []
   if (!periodMonth) missing.push('Period')
@@ -277,6 +330,7 @@ function CreateRunForm({ crumbs, locations, onBack, onCreated }) {
       // treats an absent locationId as "all locations in scope".
       const body = { beneficiaryType, periodMonth }
       if (locationId) body.locationId = locationId
+      if (periodOpen && allowOpenPeriod) body.allowOpenPeriod = true
 
       const res = await communicationApi.calculateAllocationRun(body)
       const header = res?.data?.header
@@ -367,6 +421,20 @@ function CreateRunForm({ crumbs, locations, onBack, onCreated }) {
           >
             Leave blank to compute every factory and showroom in scope.
           </div>
+          {periodOpen && (
+            <Callout
+              tone={allowOpenPeriod ? 'warning' : 'info'}
+              icon="calendar-clock"
+              title={`${fmtPeriod(periodMonth)} has not closed yet`}
+              style={{ marginTop: 14 }}
+            >
+              <div style={{ marginBottom: 10 }}>
+                Runs are normally calculated after the month ends. To see what has built up so far without
+                creating a run, use <strong>Accrued Commission</strong>. Admins can still calculate an early run for testing.
+              </div>
+              <Switch label="Calculate before the period closes (admin / testing)" checked={allowOpenPeriod} onChange={setAllowOpenPeriod} />
+            </Callout>
+          )}
         </Panel>
       </FormShell>
     </>
@@ -393,6 +461,9 @@ function RunDetail({ crumbs, runId, onBack }) {
   const [approveTotal, setApproveTotal] = useState('')
   const [payAllOpen, setPayAllOpen] = useState(false)
   const [payAllMethod, setPayAllMethod] = useState('BANK')
+  const [payAllBankId, setPayAllBankId] = useState('')
+  const [payAllCashId, setPayAllCashId] = useState('')
+  const accounts = usePayingAccounts()
 
   // per-beneficiary pay dialog
   const [payRow, setPayRow] = useState(null) // the beneficiary row
@@ -499,7 +570,10 @@ function RunDetail({ crumbs, runId, onBack }) {
   async function doPayAll() {
     setBusy(true)
     try {
-      await communicationApi.payAll_AllocationRunPayment(runId, { method: payAllMethod })
+      const body = { method: payAllMethod }
+      if (payAllMethod === 'BANK') body.bankAccountId = payAllBankId
+      if (payAllMethod === 'CASH') body.cashAccountId = payAllCashId
+      await communicationApi.payAll_AllocationRunPayment(runId, body)
       showToast('Payments issued', 'Every outstanding beneficiary has been paid.')
       setPayAllOpen(false)
       await Promise.all([load(), loadPayments()])
@@ -538,12 +612,8 @@ function RunDetail({ crumbs, runId, onBack }) {
         paidVia: payPaidVia.trim(),
         note: payNote.trim(),
       }
-      if (payMethod === 'BANK' && payBankAccountId.trim()) {
-        credentials.bankAccountId = payBankAccountId.trim()
-      }
-      if (payMethod === 'CASH' && payCashAccountId.trim()) {
-        credentials.cashAccountId = payCashAccountId.trim()
-      }
+      if (payMethod === 'BANK') credentials.bankAccountId = payBankAccountId
+      if (payMethod === 'CASH') credentials.cashAccountId = payCashAccountId
 
       await communicationApi.createAllocationRunPayment(credentials)
       showToast(
@@ -564,7 +634,8 @@ function RunDetail({ crumbs, runId, onBack }) {
     const n = Number(payAmount)
     if (!(n > 0)) return 'Enter an amount greater than zero'
     if (n > (Number(payRow.outstanding) || 0)) return 'Amount exceeds the outstanding balance'
-    if (!payPaidVia.trim()) return 'Say how the payment was made (e.g. bank + reference)'
+    if (payMethod === 'BANK' && !payBankAccountId) return 'Choose the bank account the money is paid from'
+    if (payMethod === 'CASH' && !payCashAccountId) return 'Choose the cash account the money is paid from'
     return ''
   })()
 
@@ -868,6 +939,8 @@ function RunDetail({ crumbs, runId, onBack }) {
                 iconLeft="banknote"
                 onClick={() => {
                   setPayAllMethod('BANK')
+                  setPayAllBankId('')
+                  setPayAllCashId('')
                   setPayAllOpen(true)
                 }}
               >
@@ -1042,7 +1115,7 @@ function RunDetail({ crumbs, runId, onBack }) {
             <Button variant="secondary" onClick={() => setPayAllOpen(false)}>
               Not yet
             </Button>
-            <Button onClick={doPayAll}>Pay all</Button>
+            <Button onClick={doPayAll} disabled={accountMissing(payAllMethod, payAllBankId, payAllCashId)}>Pay all</Button>
           </>
         }
       >
@@ -1056,6 +1129,29 @@ function RunDetail({ crumbs, runId, onBack }) {
             value={payAllMethod}
             onChange={(v) => setPayAllMethod(val(v))}
           />
+          {payAllMethod === 'BANK' && (
+            <Select
+              label="Paid from bank account *"
+              options={accounts.bank}
+              value={payAllBankId}
+              onChange={(v) => setPayAllBankId(val(v))}
+              placeholder={accounts.bank.length ? 'Choose a bank account' : 'No bank accounts found'}
+            />
+          )}
+          {payAllMethod === 'CASH' && (
+            <Select
+              label="Paid from cash account *"
+              options={accounts.cash}
+              value={payAllCashId}
+              onChange={(v) => setPayAllCashId(val(v))}
+              placeholder={accounts.cash.length ? 'Choose a cash account' : 'No cash accounts found'}
+            />
+          )}
+          {payAllMethod === 'WALLET' && (
+            <div style={{ color: 'var(--text-muted)', font: 'var(--type-caption)' }}>
+              Each beneficiary's commission is credited to their wallet.
+            </div>
+          )}
         </div>
       </Dialog>
 
@@ -1131,24 +1227,26 @@ function RunDetail({ crumbs, runId, onBack }) {
             </FieldSet>
 
             {payMethod === 'BANK' && (
-              <Input
-                label="Bank account ID"
+              <Select
+                label="Paid from bank account *"
+                options={accounts.bank}
                 value={payBankAccountId}
-                onChange={(e) => setPayBankAccountId(val(e))}
-                placeholder="Optional — the account debited"
+                onChange={(v) => setPayBankAccountId(val(v))}
+                placeholder={accounts.bank.length ? 'Choose a bank account' : 'No bank accounts found'}
               />
             )}
             {payMethod === 'CASH' && (
-              <Input
-                label="Cash account ID"
+              <Select
+                label="Paid from cash account *"
+                options={accounts.cash}
                 value={payCashAccountId}
-                onChange={(e) => setPayCashAccountId(val(e))}
-                placeholder="Optional — the cash account debited"
+                onChange={(v) => setPayCashAccountId(val(v))}
+                placeholder={accounts.cash.length ? 'Choose a cash account' : 'No cash accounts found'}
               />
             )}
 
             <Input
-              label="Paid via *"
+              label="Paid via / reference"
               value={payPaidVia}
               onChange={(e) => setPayPaidVia(val(e))}
               placeholder="e.g. GTB 0123456789 · teller ref 441"
@@ -1223,6 +1321,7 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
   const [totalItems, setTotalItems] = useState(0)
   const [loading, setLoading] = useState(false)
   const [beneficiaryType, setBeneficiaryType] = useState('DEALER')
+  const [runStatus, setRunStatus] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
 
   // Showrooms for the location dropdown (fetched once)
@@ -1249,8 +1348,9 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
     try {
       const res = await communicationApi.listAllocationRuns({
         beneficiaryType,
+        status: runStatus || undefined,
         page,
-        pageSize: PAGE_SIZE,
+        size: PAGE_SIZE,
       })
       const paged = res.data
       setRows(paged.items || [])
@@ -1263,7 +1363,7 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
     }
     // refreshKey in deps: bumping it forces a re-fetch when returning from a mutation
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [beneficiaryType, page, showToast, refreshKey])
+  }, [beneficiaryType, runStatus, page, showToast, refreshKey])
 
   useEffect(() => {
     load()
@@ -1271,7 +1371,7 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
 
   useEffect(() => {
     setPage(0)
-  }, [beneficiaryType])
+  }, [beneficiaryType, runStatus])
 
   const backToList = useCallback(() => {
     setMode('list')
@@ -1377,12 +1477,20 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
           onPage: setPage,
         }}
         filters={
-          <Select
-            options={BENEFICIARY_TYPES}
-            value={beneficiaryType}
-            onChange={(v) => setBeneficiaryType(val(v))}
-            style={{ width: 180 }}
-          />
+          <>
+            <Select
+              options={BENEFICIARY_TYPES}
+              value={beneficiaryType}
+              onChange={(v) => setBeneficiaryType(val(v))}
+              style={{ width: 180 }}
+            />
+            <Select
+              options={RUN_STATUSES}
+              value={runStatus}
+              onChange={(v) => setRunStatus(val(v))}
+              style={{ width: 170 }}
+            />
+          </>
         }
         stats={[
           { label: 'Runs', value: String(totalItems) },

@@ -25,7 +25,8 @@ import { VatControlConfigForLocationsListResponse } from "./types/AccountTypes.t
 import { UpdateTenantVatCategoryRequest,UpdateTenantVatCategoryResponse } from "./types/AccountTypes.ts";
 import { UpdateLocationVATCredentials,UpdateLocationVATResponse } from "./types/AccountTypes.ts";
 import { LocationVATHistoryForSingleLocationResponse } from "./types/AccountTypes.ts";
-
+import { CreateCashLodgement,CreateCashLodgementResponse, RejectCashLodgmentResponse,ConfirmCashLodgmentResponse,RetrieveCashLodgmentResponse,CashLodgementListFiltersResponse,CashLodgementListResponse } from "./types/AccountTypes.ts";
+// import { ConfirmCashLodgmentResponse } from "./types/AccountTypes.ts";
 /** Account-related endpoints. Only the endpoint-specific logic lives here. */
 export default class AccountApi extends BaseApi {
   constructor() {
@@ -748,5 +749,93 @@ async getTenderablePayable(params: GetTenderablePayableCreedntials) {
     });
     return data
   }
+  async createCashLodgement(params: CreateCashLodgement) {
+    //record a lodgement:the cash leaves the till now (banked+retained =takings)
+    const data = await this.request<CreateCashLodgementResponse>("/cash-lodgements", {
+      method: "POST",
+      auth: true,
+      body: params,
+    });
+    return data
+  }
+  async rejectCashLodgement(id: string,reason:string) {
+    //the bank never received it:flagged to management (the cash is not put back)
+    const data = await this.request<RejectCashLodgmentResponse>(`/cash-lodgements/${id}/reject`, {
+      method: "POST",
+      auth: true,
+      body: {reason},
+    });
+    return data
+  }
+  async confirmCashLodgement(id: string) {
+    //Confirm the bank has received it:credits the bank account
+    const data = await this.request<ConfirmCashLodgmentResponse>(`/cash-lodgements/${id}/confirm`, {
+      method: "POST",
+      auth: true,
+    });
+    return data
+  }
 
+  async retrieveCashLodgement(id: string) {
+    //get the details of a cash lodgement
+    const data = await this.request<RetrieveCashLodgmentResponse>(`/cash-lodgements/${id}`, {
+      method: "GET",
+      auth: true,
+    });
+  }
+  async listCashLodgements(params: any) {
+    //list cash lodgements
+    const data = await this.request<CashLodgementListResponse>(`/cash-lodgements`, {
+      method: "GET",
+      auth: true,
+      query: params
+    });
+    return data
+  }
+  async listCashLodgementFilters(){
+    //get the filters for cash lodgements
+    const data = await this.request<CashLodgementListFiltersResponse>(`/cash-lodgements/filters`, {
+      method: "GET",
+      auth: true,
+    });
+    return data
+  }
+
+  /** GET /account/wallet-fundings — dealer wallet and special-customer deposit fundings. */
+  async listWalletFundings(params: any) {
+    return this.request<any>("/wallet-fundings", { method: "GET", auth: true, query: params });
+  }
+
+  /**
+   * POST /account/wallet-fundings — fund a dealer's wallet (WALLET) or a special
+   * customer's deposit (DEPOSIT). Cash is credited at once; POS, transfer and
+   * cheque wait for approval on the POS/Fund Transfer Confirmation screen.
+   */
+  async createWalletFunding(body: {
+    customerId: string; balanceType: "WALLET" | "DEPOSIT"; channel: "CASH" | "POS" | "FUND_TRANSFER" | "CHEQUE";
+    amount: number; locationId?: string; cashAccountId?: string; receivingBankAccountId?: string;
+    terminalRef?: string; payerReference?: string;
+  }) {
+    return this.request<any>("/wallet-fundings", { method: "POST", auth: true, body });
+  }
+
+  /** GET /account/wallet-withdrawals — withdrawals with their audit status. */
+  async listWalletWithdrawals(params: any) {
+    return this.request<any>("/wallet-withdrawals", { method: "GET", auth: true, query: params });
+  }
+
+  /** PUT /account/wallet-withdrawals/{id}/audit-status — UNDER_REVIEW flags it, COMPLETED clears the flag. */
+  async setWithdrawalAuditStatus(id: string, auditStatus: "UNDER_REVIEW" | "COMPLETED") {
+    return this.request<any>(`/wallet-withdrawals/${id}/audit-status`, { method: "PUT", auth: true, body: { auditStatus } });
+  }
+
+  /** POST /account/wallet-withdrawals/{id}/reverse — put the money back on the balance. */
+  async reverseWalletWithdrawal(id: string, reason: string) {
+    return this.request<any>(`/wallet-withdrawals/${id}/reverse`, { method: "POST", auth: true, body: { reason } });
+  }
+
+  /** GET /account/expense-categories/lookup — picker options. */
+  async lookupExpenseCategories(q?: string) {
+    return this.request<any>("/expense-categories/lookup", { method: "GET", auth: true, query: { q: q || undefined } });
+  }
 }

@@ -74,8 +74,8 @@ const emptyForm = {
 }
 
 function RecipeForm({ crumbs, onBack, onCreated }) {
-  const { units, factories: storeFactories, showToast } = useStore()
-  const [form, setForm] = useState(emptyForm)
+  const { units, factories: storeFactories, showToast, activeFactory } = useStore()
+  const [form, setForm] = useState(() => ({ ...emptyForm, factoryId: activeFactory?.id || '' })) // factory view starts on its factory
   const [ingredients, setIngredients] = useState([emptyIngredient()])
   const [rawMaterials, setRawMaterials] = useState([])
   const [loadingRM, setLoadingRM] = useState(false)

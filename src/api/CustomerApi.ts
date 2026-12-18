@@ -104,7 +104,7 @@ async reassignCorrespondent(id: string, credentials: Assign_ReassignCorresponden
   }
 
   async deassignCorrespondent(id: string, credentials: DeassignCorrespondentCredentials) {
-    const data = await this.request<Assign_ReassignCorrespondentResponse>(`/correspondents/${id}/deassign`, {
+    const data = await this.request<Assign_ReassignCorrespondentResponse>(`/correspondents/${id}/de-assign`, {
       method: "POST",
       auth: true,
       body: credentials,
@@ -129,7 +129,7 @@ async reassignCorrespondent(id: string, credentials: Assign_ReassignCorresponden
     return data;
   }
  async link_unlinkCustomerCorrespondent(id: string, credentials: UpdateCustomerCorrespondentCredentials) {
-    const data = await this.request<UpdateCustomerCorrespondentResponse>(`/${id}/correspondents`,  {
+    const data = await this.request<UpdateCustomerCorrespondentResponse>(`/${id}/correspondent`,  {
       method: "PUT",
       auth: true,
       body: credentials,
@@ -164,5 +164,43 @@ async reassignCorrespondent(id: string, credentials: Assign_ReassignCorresponden
       body: credentials,
     });
     return data;
+  }
+
+  /** GET /customers/lookup — customer picker with wallet and deposit balances. */
+  async lookupCustomers(q: { q?: string; types?: string; forSale?: boolean; limit?: number }) {
+    return this.request<any>("/lookup", { method: "GET", auth: true, query: q });
+  }
+
+  /** GET /customers/{id}/ledger — wallet or deposit ledger with running balance. */
+  async getCustomerLedger(id: string, q: { balanceType?: "WALLET" | "DEPOSIT"; page?: number; size?: number; from?: string; to?: string }) {
+    return this.request<any>(`/${id}/ledger`, { method: "GET", auth: true, query: q });
+  }
+
+  /** POST /customers/{id}/wallet-adjustments — an Administrator's wallet/deposit correction. */
+  async adjustCustomerWallet(id: string, body: { balanceType: "WALLET" | "DEPOSIT"; direction: "CREDIT" | "DEBIT"; amount: number; reason: string }) {
+    return this.request<any>(`/${id}/wallet-adjustments`, { method: "POST", auth: true, body });
+  }
+
+  /** POST /customers/{id}/reclassifications — promote or demote, now or from a future date. */
+  async reclassifyCustomer(id: string, body: {
+    toType: string; reason: string; note?: string; effectiveFrom: string;
+    toDealerCategoryId?: string; toCreditLimit?: number;
+  }) {
+    return this.request<any>(`/${id}/reclassifications`, { method: "POST", auth: true, body });
+  }
+
+  /** GET /customers/reclassifications — reclassification history. */
+  async listReclassifications(q: any) {
+    return this.request<any>("/reclassifications", { method: "GET", auth: true, query: q });
+  }
+
+  /** DELETE /customers/{id}/reclassifications/{reclassificationId} — cancel a scheduled one. */
+  async cancelReclassification(customerId: string, reclassificationId: string) {
+    return this.request<any>(`/${customerId}/reclassifications/${reclassificationId}`, { method: "DELETE", auth: true });
+  }
+
+  /** GET /customers/stats — header counts and balance totals. */
+  async getCustomerStats() {
+    return this.request<any>("/stats", { method: "GET", auth: true });
   }
 }

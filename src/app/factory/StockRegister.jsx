@@ -9,7 +9,6 @@ import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
 import { RegisterShell } from '../shells/RegisterShell.jsx'
 import { FormShell } from '../shells/FormShell.jsx'
 import { Panel, FieldSet, MetaRow } from '../shells/Page.jsx'
-import { registeredProducts, registeredMaterials } from '../sample.js'
 import { unitOptions } from '../unitOptions.js'
 import { categoryOptions } from '../categoryOptions.js'
 import { useStore } from '../store.jsx'
@@ -58,16 +57,15 @@ const columns = [
 
 function RegisterForm({ kind, onBack, crumbs, onDone, onGoToFactories, onGoToCategories }) {
   const isRaw = kind === 'raw'
-  const { factories, products, units, categories, addUnit, upsertProduct, showToast } = useStore()
+  const { factories, units, categories, addUnit, upsertProduct, showToast, activeFactory } = useStore()
   const unitList = unitOptions(units)
   const categoryList = categoryOptions(categories)
   // No unit of their own yet — the picker is showing the fallback set.
   const usingDefaultUnits = units.length === 0
   const [loading, setLoading] = useState(false)
-  const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [category, setCategory] = useState('')
-  const [factoryId, setFactoryId] = useState('')
+  const [factoryId, setFactoryId] = useState(() => activeFactory?.id || '') // factory view starts on its factory
   const [unit, setUnit] = useState('')
   const [reorder, setReorder] = useState('')
   const [leadTime, setLeadTime] = useState('')
@@ -103,7 +101,7 @@ function RegisterForm({ kind, onBack, crumbs, onDone, onGoToFactories, onGoToCat
     setLoading(true)
     try {
       let createdUnit= await factoryApi.createUnit({unitCode:newUnitSymbol,unitName:clean,symbol:newUnitSymbol})
-      addUnit({name:clean,symbol:newUnitSymbol,code,id:createdUnit.data.id})
+      addUnit({name:clean,symbol:newUnitSymbol,code:newUnitSymbol,id:createdUnit.data.id})
       showToast(`Unit added — ${clean}${newUnitSymbol.trim() ? ` (${newUnitSymbol.trim()})` : ''}`, 'Selectable wherever a quantity is entered')
       // setName(''); setSymbol(''); setCode(''); setErr('')
        setUnit(createdUnit.data.id)
@@ -123,16 +121,8 @@ function RegisterForm({ kind, onBack, crumbs, onDone, onGoToFactories, onGoToCat
     accountApi.getHsnSections().then(setHsnSections)
   }, [])
 
-  const taken = [
-    ...products.map((p) => (p.code || '').toLowerCase()),
-    ...registeredProducts.map((p) => p.code.toLowerCase()),
-    ...registeredMaterials.map((m) => m.code.toLowerCase()),
-  ].filter(Boolean)
-
   const submit = async () => {
     const e = {}
-    if (!code.trim()) e.code = `${isRaw ? 'Material' : 'Product'} code is required`
-    else if (taken.includes(code.trim().toLowerCase())) e.code = 'That code is already registered'
     if (!name.trim()) e.name = `${isRaw ? 'Material' : 'Product'} name is required`
     if (!factoryId) e.factory = 'Select the factory this item belongs to'
     if (!unit) e.unit = 'Unit of measure is required'
@@ -148,7 +138,6 @@ function RegisterForm({ kind, onBack, crumbs, onDone, onGoToFactories, onGoToCat
       const result = await inventoryApi.createInventory({
         locationId: factory.id,
         itemType: isRaw ? 'RAW_MATERIAL' : 'FINISHED_PRODUCT',
-        code: code.trim().toUpperCase(),
         name: name.trim(),
         categoryId: category,
         brand: 'brand',
@@ -191,7 +180,7 @@ function RegisterForm({ kind, onBack, crumbs, onDone, onGoToFactories, onGoToCat
       loading={loading}
       onSubmit={submit}
       onCancel={onBack}
-      note="Codes must be unique. Once registered, the item is immediately selectable across every dependent module."
+      note="The item code is generated automatically. Once registered, the item is immediately selectable across every dependent module."
       aside={
         <>
           <Panel title="Availability">
@@ -212,16 +201,8 @@ function RegisterForm({ kind, onBack, crumbs, onDone, onGoToFactories, onGoToCat
         </>
       }
     >
-      <Panel title="Identity" description="How this item is named and coded across the system.">
+      <Panel title="Identity" description="How this item is named across the system. Its code is generated automatically.">
         <FieldSet columns={2}>
-          <Input
-            label={isRaw ? 'Material code' : 'Product code'}
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder={isRaw ? 'e.g. RM-07' : 'e.g. ZF-520'}
-            hint="Must be unique across the register."
-            error={errors.code}
-          />
           <Input
             label={isRaw ? 'Material name' : 'Product name'}
             value={name}

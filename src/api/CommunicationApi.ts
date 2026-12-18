@@ -1,5 +1,5 @@
 import { BaseApi } from "./config";
-import { SetRateCredentials, SetRateResponse,EditRateCredentials,EditRateResponse,SetBulkRatesCredentials,SetBulkRatesResponse } from "./types/CommunicationTypes";
+import { SetRateCredentials, SetRateResponse,EditRateCredentials,EditRateResponse,SetBulkRatesCredentials,SetBulkRatesResponse, GetCorrespondentsReportsCredentials } from "./types/CommunicationTypes";
 import { GetSingleRateHistoryCredentials,GetSingleRateHistoryResponse,ListRatesCredentials,ListRatesResponse } from "./types/CommunicationTypes";
 import { ListAllocationRunsCredentials, ListAllocationRunsResponse } from "./types/CommunicationTypes";
 
@@ -7,7 +7,8 @@ import { CreateAllocationRunCredentials, CreateAllocationRunResponse } from "./t
 // import { CreateAllocationRunPaymentCredentials,CreateAllocationRunPaymentResponse } from "./types/CommunicationTypes";
 import { CreateAllocationRunPaymentCredentials, CreateAllocationRunPaymentResponse } from "./types/CommunicationTypes";
 import { ListAllocationRunPaymentsCredentials, ListAllocationRunPaymentsResponse,PayAll_AllocationRunPaymentCredentials,PayAll_AllocationRunPaymentResponse } from "./types/CommunicationTypes";
-
+import { GetCorrespondentsReportResponse } from "./types/CommunicationTypes";
+import { GetCommissionsReportCredentials, GetCommissionsReportResponse, GetAccruedReportCredentials, GetAccruedReportResponse } from "./types/CommunicationTypes";
 export default class CommunicationApi extends BaseApi {
   constructor() {
     // Sets the route to <backend>/v1/communication; everything else uses the defaults.
@@ -28,7 +29,7 @@ export default class CommunicationApi extends BaseApi {
     return data;
   }
 
-  async editRate(id: string, rate: EditRateCredentials) {
+  async editRate(id: string, rate: Partial<EditRateCredentials>) {
     //edit a future dated rate
     const data = await this.request<EditRateResponse>(`/rates/${id}`, {
       method: "PUT",
@@ -143,6 +144,7 @@ async listAllocationRuns(params:ListAllocationRunsCredentials) {
     //create a new allocation run payment
     const data = await this.request<CreateAllocationRunPaymentResponse>("/payments", {
       method: "POST",
+      auth: true,
       body: credentials,
     });
     return data;
@@ -169,12 +171,40 @@ async reverseAllocationRunPayment(id:string,reason:string) {
 }
 async payAll_AllocationRunPayment(id:string,credentials:PayAll_AllocationRunPaymentCredentials){
     //pay all every beneficiary's outstanding in a run
-    const data = await this.request<PayAll_AllocationRunPaymentResponse>(`/payments/${id}/payAll`, {
+    // POST /runs/{id}/pay-all (id is the run's id)
+    const data = await this.request<PayAll_AllocationRunPaymentResponse>(`/runs/${id}/pay-all`, {
       method: "POST",
       auth: true,
       body: credentials,
     });
     return data;
   }
+async getCorrespondentsReports( credentials: GetCorrespondentsReportsCredentials) {
+    //get the reports for correspsones...rep activity by rep or customer
+    const data = await this.request<GetCorrespondentsReportResponse>("/reports/correspondents", {
+      method: "GET",
+      auth: true,
+      query: credentials,
+    });
+    return data;
+  }
 
-}   
+  async getCommissionsReport( credentials: GetCommissionsReportCredentials) {
+    //get the commission report 
+    const data = await this.request<GetCommissionsReportResponse>("/reports/commissions", {
+      method: "GET",
+      auth: true,
+      query: credentials,
+    });
+    return data;
+  }
+
+  /** GET /communication/reports/accrued — live commission for a month, before any run, per beneficiary and product. */
+  async getAccruedReport(credentials: GetAccruedReportCredentials) {
+    return this.request<GetAccruedReportResponse>("/reports/accrued", {
+      method: "GET",
+      auth: true,
+      query: credentials,
+    });
+  }
+}

@@ -36,10 +36,10 @@ const blank = () => ({ id: Math.random().toString(36).slice(2), item: '', delta:
 const signed = (n) => `${n > 0 ? '+' : ''}${n.toLocaleString()}`
 
 export default function QuantityAdjustment({ leaf, moduleLabel, parentLabel }) {
-  const { showToast, user, factories, categories, units, refills, postRefill } = useStore()
+  const { showToast, user, factories, categories, units, refills, postRefill, activeFactory } = useStore()
 
   const [mode, setMode] = useState('delta')
-  const [factoryId, setFactoryId] = useState('')
+  const [factoryId, setFactoryId] = useState(() => activeFactory?.id || '') // factory view starts on its factory
   const [rows, setRows] = useState([blank()])
   const [items, setItems] = useState([]) // this factory's finished products + raw materials
   const [itemsLoading, setItemsLoading] = useState(false)

@@ -23,7 +23,7 @@ export default class FactoryApi extends BaseApi {
         return {
             ...f,
             id: f.id ?? f.code,
-            createdAt: f.createdAt ?? Date.now(),
+            createdAt: f.createdAt ?? null,
         };
     }
     toStoreCategory(f:CreateCategoryCredentials) {
@@ -36,32 +36,30 @@ export default class FactoryApi extends BaseApi {
 
     toStoreSupplier(s: any) {
   return {
-    id: s.id ?? s.supplierCode, // the API may not return an id, so the code doubles as one
+    id: s.id ?? s.supplierCode,
     name: s.companyName,
     code: s.supplierCode,
+    contact: s.contactPerson ?? '',
     email: s.contactEmail,
     phone: s.phone,
-    status: 'Active',
-    createdAt: s.createdAt ?? Date.now(),
-    // contact, address and supplies are left out on purpose: the backend
-    // doesn't hold them, so there is nothing to convert.
+    // The server sends ACTIVE / ARCHIVED; the store keeps the friendlier form.
+    status: s.status === 'ARCHIVED' ? 'Archived' : 'Active',
+    createdAt: s.createdAt ?? null,
+    // address and supplies are not held by the backend; they stay local.
   }}
-  
 
    toStoreManufacturer(m: CreateManufacturerCredentials) {
   return {
     id: m.id ?? m.manufacturerCode, // the API may not return an id, so the code doubles as one
     name: m.name,
-    contact:"",
+    contact: (m as any).contactPerson ?? '',
     code: m.manufacturerCode,
     email: m.contactEmail,
     country:m.country,
     phone: m.phone,
     produces:m.produces,
     status: m.status,
-    createdAt: Date.now(),
-    // contact, address and supplies are left out on purpose: the backend
-    // doesn't hold them, so there is nothing to convert.
+    createdAt: (m as any).createdAt ?? null,
   }
   }
 
@@ -113,6 +111,16 @@ export default class FactoryApi extends BaseApi {
     return data;
   }
 
+  /** PUT setup/factories/{id}/status — ACTIVE, PENDING or SUSPENDED. */
+  async changeFactoryStatus(id: string, status: "ACTIVE" | "PENDING" | "SUSPENDED") {
+    const data = await this.request<CreateFactoryResponse>(`setup/factories/${id}/status`, {
+      method: "PUT",
+      auth: true,
+      body: { status },
+    });
+    return data;
+  }
+
   async createSupplier(credentials: CreateSupplierCredentials) {
     const data = await this.request<CreateSupplierResponse>("setup/suppliers", {
       method: "POST",
@@ -121,6 +129,21 @@ export default class FactoryApi extends BaseApi {
     });
     return data;
   }
+  /** PUT /factory/setup/suppliers/{id} — companyName and contactEmail are required. */
+  async updateSupplier(id: string, body: { companyName: string; contactEmail: string; contactPerson?: string | null; phone?: string | null }) {
+    return this.request<any>(`setup/suppliers/${id}`, { method: "PUT", body, auth: true });
+  }
+
+  /** POST /factory/setup/suppliers/{id}/archive — hides it from new deliveries; history is kept. */
+  async archiveSupplier(id: string, reason?: string) {
+    return this.request<any>(`setup/suppliers/${id}/archive`, { method: "POST", body: { reason: reason || null }, auth: true });
+  }
+
+  /** POST /factory/setup/suppliers/{id}/restore */
+  async restoreSupplier(id: string, reason?: string) {
+    return this.request<any>(`setup/suppliers/${id}/restore`, { method: "POST", body: { reason: reason || null }, auth: true });
+  }
+
   async listSuppliers() {
     const data = await this.request<ListSupplierResponse>("setup/suppliers", {
       method: "GET",
@@ -143,6 +166,11 @@ export default class FactoryApi extends BaseApi {
     return data;
   }
   
+  /** PUT /factory/setup/manufacturers/{id} — name is required; the rest may be null. */
+  async updateManufacturer(id: string, body: { name: string; country?: string | null; contactPerson?: string | null; contactEmail?: string | null; phone?: string | null; produces?: string | null }) {
+    return this.request<any>(`setup/manufacturers/${id}`, { method: "PUT", body, auth: true });
+  }
+
   async listManufacturers() {
     const data = await this.request<ListManufacturerResponse>("setup/manufacturers", {
       method: "GET",

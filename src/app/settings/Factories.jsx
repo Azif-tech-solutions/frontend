@@ -10,18 +10,18 @@ import { useStore } from '../store.jsx'
 import { fmtDate } from '../utils.js'
 import { BulkUploadDialog, EditRecordDialog } from './RegisterTools.jsx'
 import { Dropdown } from '../Dropdown.jsx'
-import { importFactories } from '../factoryBulk.js'
+import { importFactories, BULK_FIELDS, BULK_HINT, validateFactoryRow } from '../factoryBulk.js'
 // import Loader from '../Loader.jsx'
 import FactoryApi from '../../api/FactoryApi.ts'
 import Loader from '../../ds/components/core/Loader.jsx'
+import { ExportButton } from '../../ds/components/data/ExportButton.jsx'
+import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
+import { useTableExport } from '../useTableExport.js'
+
+// Newest first, by the server's createdAt.
+const newestFirst = (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
 
 const factoryApi = new FactoryApi()
-
-const FIELDS = [
-  { key: 'name', label: 'Factory name', placeholder: 'Ridgeway Factory A' },
-  { key: 'code', label: 'Factory code', placeholder: 'FA' },
-  { key: 'address', label: 'Location', placeholder: 'Street, city, state' },
-]
 
 const STATUS_OPTIONS = [
   { value: 'ACTIVE', label: 'Active' },
@@ -29,15 +29,17 @@ const STATUS_OPTIONS = [
   { value: 'SUSPENDED', label: 'Suspended' },
 ]
 
-// Fields shown in the Edit dialog. Kept separate from FIELDS, which the bulk
-// upload uses for its simple name/code/location columns.
+const STATUS_LABEL = Object.fromEntries(STATUS_OPTIONS.map((o) => [o.value, o.label]))
+const STATUS_TONE = { ACTIVE: 'success', PENDING: 'warning', SUSPENDED: 'danger' }
+
+// Fields shown in the Edit dialog. Kept separate from BULK_FIELDS, which the bulk
+// upload uses for its simple name/code/location columns. Status is not here: it
+// has its own endpoint and its own "Status" action.
 const EDIT_FIELDS = [
   { key: 'name', label: 'Factory name', placeholder: 'Ridgeway Factory A' },
-  { key: 'code', label: 'Factory code', placeholder: 'FA', required: true },
   { key: 'address', label: 'Location', placeholder: 'Street, city', required: true },
   { key: 'state', label: 'State', placeholder: 'e.g. Lagos', required: true },
   { key: 'phone', label: 'Phone number', placeholder: 'e.g. +234 800 000 0000', required: true },
-  { key: 'status', label: 'Status', type: 'select', options: STATUS_OPTIONS },
   { key: 'vatEnabled', label: 'This factory charges VAT', type: 'checkbox' },
   {
     key: 'vatRate', label: 'VAT rate (%)', type: 'number', placeholder: 'e.g. 7.5',
@@ -59,10 +61,9 @@ const EDIT_FIELDS = [
  * exist here before any of them can be used.
  */
 export default function Factories({ leaf, moduleLabel, onNavigate }) {
-  const { factories, products, stockEntries, addFactory, updateFactory, removeFactory, showToast,overrideFactories } = useStore()
+  const { factories, products, stockEntries, addFactory, updateFactory, showToast, overrideFactories, enterFactory } = useStore()
 
   const [name, setName] = useState('')
-  const [code, setCode] = useState('')
   const [address, setAddress] = useState('')
   const [factoryState, setFactoryState] = useState('')
   const [phone, setPhone] = useState('')
@@ -74,9 +75,13 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
   const [loading, setLoading] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [editing, setEditing] = useState(null)
+  const [opening, setOpening] = useState(null) // id of the factory being opened
+  const [statusFor, setStatusFor] = useState(null) // factory whose status is being changed
+  const [newStatus, setNewStatus] = useState('')
+  const [savingStatus, setSavingStatus] = useState(false)
 
   const resetForm = () => {
-    setName(''); setCode(''); setAddress(''); setFactoryState(''); setPhone('')
+    setName(''); setAddress(''); setFactoryState(''); setPhone('')
     setStatus('ACTIVE'); setVatEnabled(false); setVatRate(''); setVatRegistration('')
     setErrors({})
   }
@@ -103,7 +108,6 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
     else if (factories.some((f) => f.name.toLowerCase() === clean.toLowerCase())) {
       e.name = 'A factory with that name already exists'
     }
-    if (!code.trim()) e.code = 'Factory code is required'
     if (!address.trim()) e.address = 'Location is required'
     if (!factoryState.trim()) e.state = 'State is required'
     if (!phone.trim()) e.phone = 'Phone number is required'
@@ -128,7 +132,6 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
       // 1. Create it on the server
       const res = await factoryApi.createFactory({
         name: name.trim(),
-        code: code.trim(),
         address: address.trim(),
         state: factoryState.trim(),
         phone: phone.trim(),
@@ -141,7 +144,7 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
       // 2. Save what the server returned into the store.
       // The API has no id field, so the code doubles as the id (same rule App.jsx uses).
       const created = res.data
-      addFactory({ ...created, id: created.id ?? created.code })
+      addFactory(factoryApi.toStoreFactory(created))
 
       showToast(`Factory created — ${created.name}`, created.code || 'Ready for stock registration')
       resetForm()
@@ -157,9 +160,24 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
     entries: stockEntries.filter((e) => e.factoryId === id).length,
   })
 
-  const drop = (f) => {
-    removeFactory(f.id)
-    showToast(`Removed factory — ${f.name}`, 'Nothing was registered against it')
+  const openStatus = (f) => {
+    setStatusFor(f)
+    setNewStatus(f.status || 'ACTIVE')
+  }
+
+  const saveStatus = async () => {
+    if (!statusFor || !newStatus || newStatus === statusFor.status) return
+    setSavingStatus(true)
+    try {
+      await factoryApi.changeFactoryStatus(statusFor.id, newStatus)
+      updateFactory(statusFor.id, { status: newStatus })
+      showToast('Status updated', `${statusFor.name} · ${STATUS_LABEL[newStatus]}`)
+      setStatusFor(null)
+    } catch (error) {
+      showToast('Could not update status', error.message, true)
+    } finally {
+      setSavingStatus(false)
+    }
   }
 
  const importAll = (records) => importFactories(records, { factoryApi, addFactory, showToast })
@@ -183,36 +201,63 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
     }
   }
 
+  // Factory view: switch the session into this factory and land on its home screen.
+  const openFactory = async (f) => {
+    setOpening(f.id)
+    try {
+      await enterFactory(f)
+      onNavigate?.({ id: 'f.home', view: 'f.home', label: f.name })
+    } catch (error) {
+      showToast(`Could not open ${f.name}`, error.message, true)
+    } finally {
+      setOpening(null)
+    }
+  }
+
   const columns = [
     { key: 'name', label: 'Factory', width: 220 },
-    { key: 'code', label: 'Code', width: 120 },
-    { key: 'address', label: 'Location', width: 240 },
-    { key: 'products', label: 'Products', width: 110 },
-    { key: 'entries', label: 'Stock entries', width: 130 },
-    { key: 'created', label: 'Created', width: 180 },
-    { key: 'actions', label: '', width: 200 },
+    { key: 'code', label: 'Code', width: 110 },
+    { key: 'address', label: 'Location', width: 220 },
+    { key: 'state', label: 'State', width: 120 },
+    { key: 'phone', label: 'Phone', width: 150 },
+    { key: 'status', label: 'Status', width: 110 },
+    { key: 'vat', label: 'VAT', width: 110 },
+    { key: 'products', label: 'Products', width: 100 },
+    { key: 'entries', label: 'Stock entries', width: 120 },
+    { key: 'created', label: 'Created', width: 170 },
+    { key: 'actions', label: '', width: 280 },
   ]
 
-  const rows = factories.map((f) => {
+  const rows = [...factories].sort(newestFirst).map((f) => {
     const u = usage(f.id)
-    const used = u.products > 0 || u.entries > 0
     return {
-      name: f.name,
+      name: (
+        <a onClick={() => openFactory(f)} title={`Open ${f.name}`} style={{ color: 'var(--text-link)', fontWeight: 600, cursor: 'pointer' }}>
+          {f.name}
+        </a>
+      ),
       code: f.code || '—',
       address: f.address || '—',
+      state: f.state || '—',
+      phone: f.phone || '—',
+      status: f.status ? <Badge tone={STATUS_TONE[f.status] || 'neutral'}>{STATUS_LABEL[f.status] || f.status}</Badge> : '—',
+      vat: f.vatEnabled ? `${Number(f.vatRate || 0)}%` : 'No',
       products: String(u.products),
       entries: String(u.entries),
-      created: fmtDate(new Date(f.createdAt).toISOString()),
+      created: f.createdAt ? fmtDate(new Date(f.createdAt).toISOString()) : '—',
       actions: (
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Button size="sm" iconLeft="log-in" onClick={() => openFactory(f)} disabled={!!opening}>
+            {opening === f.id ? 'Opening…' : 'Open'}
+          </Button>
           <Button variant="ghost" size="sm" iconLeft="pencil" onClick={() => setEditing(f)}>Edit</Button>
-          {used
-            ? <Badge tone="success">In use</Badge>
-            : <Button variant="ghost" size="sm" iconLeft="trash-2" onClick={() => drop(f)}>Remove</Button>}
+          <Button variant="ghost" size="sm" iconLeft="toggle-right" onClick={() => openStatus(f)}>Status</Button>
         </div>
       ),
     }
   })
+
+  const exportFactories = useTableExport({ columns, rows, title: 'Factories', emptyHint: 'Register a factory first.' })
 
   return (
     <Page wide>
@@ -231,10 +276,9 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
         </Callout>
       )}
 
-      <Panel title="Add a factory" description="Name, code, location, state and phone are required. VAT details are only needed if this factory charges VAT.">
+      <Panel title="Add a factory" description="Name, location, state and phone are required. The factory code is generated automatically. VAT details are only needed if this factory charges VAT.">
         <FieldSet columns={3}>
           <Input label="Factory name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Ridgeway Factory A" error={errors.name} />
-          <Input label="Factory code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="e.g. FA" error={errors.code} />
           <Input label="Location" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, city" error={errors.address} />
           <Input label="State" value={factoryState} onChange={(e) => setFactoryState(e.target.value)} placeholder="e.g. Lagos" error={errors.state} />
           <Input label="Phone number" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="e.g. +234 800 000 0000" error={errors.phone} />
@@ -265,7 +309,12 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
         )}
       </Panel>
 
-      <Panel title="Registered factories" padding={factories.length ? 0 : 20}>
+      <Panel
+        title="Registered factories"
+        description="Open a factory to work inside it — every screen is then limited to that factory."
+        padding={factories.length ? 0 : 20}
+        actions={<ExportButton onExport={exportFactories} disabled={!factories.length} />}
+      >
         {factories.length === 0 ? (
           <EmptyState
             compact
@@ -294,10 +343,32 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
         onClose={() => setBulkOpen(false)}
         entityLabel="factory"
         entityLabelPlural="factories"
-        fields={FIELDS}
+        fields={BULK_FIELDS}
+        hint={BULK_HINT}
+        validateRow={validateFactoryRow}
         existingNames={factories.map((f) => f.name)}
         onImport={importAll}
       />
+
+      <Dialog
+        open={!!statusFor}
+        title="Change factory status"
+        description={statusFor ? `${statusFor.code ? `${statusFor.code} · ` : ''}${statusFor.name}` : ''}
+        onClose={() => !savingStatus && setStatusFor(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setStatusFor(null)} disabled={savingStatus}>Cancel</Button>
+            <Button iconLeft="check" onClick={saveStatus} disabled={savingStatus || !newStatus || newStatus === statusFor?.status}>
+              {savingStatus ? 'Saving…' : 'Save status'}
+            </Button>
+          </>
+        }
+      >
+        <Dropdown label="Status" value={newStatus} onChange={setNewStatus} options={STATUS_OPTIONS} />
+        <div style={{ marginTop: 10, font: 'var(--type-caption)', color: 'var(--text-muted)' }}>
+          A suspended or pending factory stays on record with all its history. Set it back to Active at any time.
+        </div>
+      </Dialog>
 
       <EditRecordDialog
         open={!!editing}

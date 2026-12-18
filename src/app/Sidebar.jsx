@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Avatar } from '../ds/components/core/Avatar.jsx'
 import { Icon } from '../ds/components/core/Icon.jsx'
 import { IconButton } from '../ds/components/core/IconButton.jsx'
+import { Button } from '../ds/components/core/Button.jsx'
 // import { navModules } from './nav'
 import { useStore } from './store.jsx'
 import logoMark from '../assets/logo-mark.svg'
@@ -44,8 +45,11 @@ function Row({ icon, label, active, open, expandable, level, onClick }) {
   )
 }
 
-export default function Sidebar({ activeId, onNavigate, open, className = '' }) {
-  const { company, user, logout } = useStore()
+export default function Sidebar({ activeId, onNavigate, open, onExitLocation, className = '' }) {
+  const { company, user, logout, activeFactory, activeShowroom } = useStore()
+  const activeLocation = activeFactory || activeShowroom
+  const locationKind = activeFactory ? 'factory' : 'showroom'
+  const [exiting, setExiting] = useState(false)
   const { navModules } = useNav()
   const [query, setQuery] = useState('')
   const [openModules, setOpenModules] = useState(() => ({ factory: true }))
@@ -81,6 +85,25 @@ export default function Sidebar({ activeId, onNavigate, open, className = '' }) 
         <img src={logoMark} alt="" style={{ width: 24, height: 24, borderRadius: 'var(--radius-md)', display: 'block' }} />
         <span style={{ font: 'var(--fw-bold) var(--text-md)/1 var(--font-ui)', letterSpacing: 'var(--ls-tight)', color: 'var(--text-strong)' }}>Zif iQ</span>
       </div>
+
+      {activeLocation && (
+        <div style={{
+          display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 10px', marginBottom: 10,
+          background: 'var(--surface-sunken)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-lg)',
+        }}>
+          <div style={{ ...eyebrow }}>Inside {locationKind}</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, font: 'var(--fw-bold) var(--text-sm)/1.2 var(--font-ui)', color: 'var(--text-strong)' }}>
+            <Icon name={activeFactory ? 'factory' : 'store'} size={15} color="var(--brand)" />
+            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{activeLocation.name}</span>
+          </div>
+          <Button
+            size="sm" variant="secondary" iconLeft="log-out" disabled={exiting}
+            onClick={async () => { setExiting(true); try { await onExitLocation?.() } finally { setExiting(false) } }}
+          >
+            {exiting ? 'Leaving…' : `Exit ${locationKind}`}
+          </Button>
+        </div>
+      )}
 
       <div style={{
         display: 'flex', alignItems: 'center', gap: 7, height: 30, padding: '0 9px', marginBottom: 10,

@@ -24,13 +24,13 @@ export default function StockRefillRaw({ leaf, moduleLabel, parentLabel, onNavig
   const {
     showToast, user, company, units, categories, factories,
     suppliers, manufacturers,
-    refills, postRefill, refillDrafts, saveDraft, deleteDraft,
+    refills, postRefill, refillDrafts, saveDraft, deleteDraft, activeFactory,
   } = useStore()
   const recentDeliveries = []
 
   // Opened from Saved Drafts: start on the factory / supplier / manufacturer the draft was saved against.
   const openedDraft = draftId && refillDrafts.find((d) => d.id === draftId)
-  const [factoryId, setFactoryId] = useState(() => openedDraft?.factoryId || '')
+  const [factoryId, setFactoryId] = useState(() => openedDraft?.factoryId || activeFactory?.id || '')
   const [supplierId, setSupplierId] = useState(() => openedDraft?.supplierId || '')
   const [manufacturerId, setManufacturerId] = useState(() => openedDraft?.manufacturerId || '')
   const [items, setItems] = useState([]) // this factory's raw materials, in the store's product shape
@@ -44,7 +44,7 @@ const materialOptions = [
   ...items.map((p) => ({ value: p.id, label: p.name })),
   ...recipes.map((r) => ({ value: `rec:${r.id}`, label: `Recipe · ${r.name}` })),
 ]
-  const supplierOptions = suppliers.map((s) => ({ value: s.id, label: s.name }))
+  const supplierOptions = suppliers.filter((s) => s.status !== 'Archived').map((s) => ({ value: s.id, label: s.name }))
   const manufacturerOptions = manufacturers.map((m) => ({ value: m.id, label: m.name }))
 
   const columns = [

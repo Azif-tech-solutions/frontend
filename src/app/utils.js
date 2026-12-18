@@ -31,6 +31,12 @@ export function fmtDate(iso) {
   return `${String(d.getDate()).padStart(2, '0')} ${mon} ${d.getFullYear()}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+export function fmtDateTime(iso) {
+  if (!iso) return ''
+  const d = new Date(iso)
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]
+  return `${String(d.getDate()).padStart(2, '0')} ${mon} ${d.getFullYear()}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+}
 
 
 // "THIS_MONTH" -> "This month"

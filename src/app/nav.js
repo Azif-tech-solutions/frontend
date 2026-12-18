@@ -158,6 +158,7 @@ export const baseModules = [
       { id: 'a.petty.register', label: 'Petty Cash Register', icon: 'plus-circle', view: 'a.petty.register', ref: '5.3.15', description: 'Register petty cash accounts' },
 
       { id: 'a.creditpetty', label: 'Credit Petty Cash', icon: 'plus-circle', view: 'a.creditpetty', ref: '5.3.9', description: 'Top up a petty cash float' },
+      { id: 'a.wallets', label: 'Dealer Wallets', icon: 'wallet', view: 'a.wallets', description: 'Fund dealer wallets and special-customer deposits; wallet ledgers' },
       { id: 'a.posconfirm', label: 'POS/Fund Transfer Confirmation', icon: 'check-check', view: 'a.posconfirm', ref: '5.3.10', description: 'Confirm POS and transfer payments received' },
       { id: 'a.fundsawaiting', label: 'Funds Awaiting', icon: 'hourglass', view: 'a.fundsawaiting', ref: '5.3.11', description: 'Funds pending confirmation' },
       {
@@ -179,6 +180,7 @@ export const baseModules = [
     section: '5.4',
     items: [
       { id: 'c.sales.report', label: 'Sales Report', icon: 'chart-column', view: 'c.sales.report', ref: '5.4.1', description: 'Sales by period, channel, and cashier' },
+      { id: 'c.sales.analytics', label: 'Sales Analytics', icon: 'chart-pie', view: 'c.sales.analytics', ref: '5.4.1', description: 'Sales by showroom, cashier, sales rep, product or channel, by day, week or month' },
       { id: 'c.sales.management', label: 'Sales Management', icon: 'chart-column', view: 'c.sales.management', ref: '5.4.4', description: 'Sales Management' },
       { id: 'c.proforma', label: 'Pro-Forma Invoice', icon: 'file-text', view: 'c.proforma', ref: '5.4.2', description: 'Issue a quotation before sale' },
       { id: 'c.waybill', label: 'Generate Waybill', icon: 'truck', view: 'c.waybill', ref: '5.4.3', description: 'Produce a waybill for goods leaving' },
@@ -195,11 +197,23 @@ export const baseModules = [
       { id: 'p.fx', label: 'Exchange Rate', icon: 'arrow-right-left', view: 'p.fx', ref: '5.5.1', description: 'Maintain currency conversion rates' },
       { id: 'p.password', label: 'Change My Password', icon: 'key-round', view: 'p.password', ref: '5.5.2', description: 'Update your own account password' },
       { id: 'p.showroomreg', label: 'Showroom Register', icon: 'store', view: 'p.showroomreg', ref: '5.5.3', description: 'Register and configure showrooms' },
-      { id: 'p.commsguide', label: 'Comms. Guide', icon: 'book-open', view: 'p.commsguide', ref: '5.5.4', description: 'Define commission rules and rates' },
-      { id: 'p.commsalloc', label: 'Comms Allocator', icon: 'split', view: 'p.commsalloc', ref: '5.5.5', description: 'Assign commission to dealers and reps' },
+      {
+        // Everything to do with commission for correspondents (dealers and sales reps),
+        // in the order the work happens: who earns → at what rate → what has built up →
+        // the monthly run → payments → reports. Ids are unchanged so old links still work.
+        id: 'p.commission', label: 'Commission', icon: 'hand-coins', ref: '5.5.4',
+        children: [
+          { id: 'p.correspondent', label: 'Correspondents', icon: 'user-round-cog', view: 'p.correspondent', ref: '5.5.8', description: 'Register sales reps and assign them to customers' },
+          { id: 'p.commsguide', label: 'Comms. Guide (rates)', icon: 'book-open', view: 'p.commsguide', ref: '5.5.4', description: 'Commission rate per product, for dealers and correspondents' },
+          { id: 'p.commsaccrued', label: 'Accrued Commission', icon: 'hourglass', view: 'p.commsaccrued', ref: '5.5.4', description: 'Commission built up so far this month, before any run' },
+          { id: 'p.commsalloc', label: 'Comms Allocator (runs)', icon: 'split', view: 'p.commsalloc', ref: '5.5.5', description: 'Calculate, approve and pay monthly commission runs' },
+          { id: 'p.commspayments', label: 'Commission Payments', icon: 'banknote', view: 'p.commspayments', ref: '5.5.5', description: 'Every commission payment across runs; reverse same-day payments' },
+          { id: 'o.commsreport', label: 'Comms. Report', icon: 'chart-column', view: 'o.commsreport', ref: '5.7.12', description: 'Commission earned, paid and outstanding' },
+          { id: 'o.correspondents', label: 'Correspondents Report', icon: 'user-round-check', view: 'o.correspondents', ref: '5.7.13', description: 'Sales rep performance and activity' },
+        ],
+      },
       { id: 'p.errorhandler', label: 'Error Handler', icon: 'triangle-alert', view: 'p.errorhandler', ref: '5.5.6', description: 'Review and resolve system-flagged errors' },
       { id: 'p.recyclebin', label: 'Recycle Bin', icon: 'trash-2', view: 'p.recyclebin', ref: '5.5.7', description: 'Restore or permanently remove deleted records' },
-      { id: 'p.correspondent', label: 'Correspondent', icon: 'user-round-cog', view: 'p.correspondent', ref: '5.5.8', description: 'Manage sales representatives' },
       { id: 'p.vatcontrol', label: 'VAT Control', icon: 'percent', view: 'p.vatcontrol', ref: '5.5.9', description: 'Configure VAT rates and applicability' },
     ],
   },
@@ -216,6 +230,19 @@ export const baseModules = [
       { id: 'h.movement', label: 'Stock Movement Hist.', icon: 'arrow-left-right', view: 'h.movement', ref: '5.6.3', description: 'Long-range stock movement audit trail' },
       { id: 'h.violations', label: 'Violations/Fraud History', icon: 'shield-alert', view: 'h.violations', ref: '5.6.4', description: 'Flagged violations and fraud investigations' },
       { id: 'h.withdrawal', label: 'Wallet Withdrawal History', icon: 'banknote-arrow-down', view: 'h.withdrawal', ref: '5.6.5', description: 'All dealer and customer wallet withdrawals' },
+    ],
+  },
+
+  // ── Audit ────────────────────────────────────────────────────────────────
+  {
+    id: 'audit',
+    label: 'Audit',
+    icon: 'shield-check',
+    items: [
+      { id: 'a.activity', label: 'Activity Log', icon: 'scroll-text', view: 'a.activity', description: 'Every recorded action: who did what, where and when' },
+      { id: 'a.cashierops', label: 'Cashier Operations', icon: 'wallet', view: 'a.cashierops', description: 'Till sessions, cash variances and every cashier action' },
+      { id: 'a.alerts', label: 'Audit Alerts', icon: 'siren', view: 'a.alerts', description: 'Suspicious events flagged for review' },
+      { id: 'a.integrity', label: 'Integrity Checks', icon: 'shield-check', view: 'a.integrity', description: 'Nightly self-checks of stock and ledgers' },
     ],
   },
 
@@ -248,8 +275,6 @@ export const baseModules = [
       { id: 'o.cashtransfer', label: 'Cash Transfer History', icon: 'arrow-left-right', view: 'o.cashtransfer', ref: '5.7.9', description: 'Cash moved between locations and accounts' },
       { id: 'o.pricelist', label: 'Price List', icon: 'tag', view: 'o.pricelist', ref: '5.7.10', description: 'Maintain selling prices per product' },
       { id: 'o.discount', label: 'Instant Discount', icon: 'badge-percent', view: 'o.discount', ref: '5.7.11', description: 'Apply and govern point-of-sale discounts' },
-      { id: 'o.commsreport', label: 'Comms. Report', icon: 'chart-column', view: 'o.commsreport', ref: '5.7.12', description: 'Commission earned and paid' },
-      { id: 'o.correspondents', label: 'Correspondents Report', icon: 'user-round-check', view: 'o.correspondents', ref: '5.7.13', description: 'Sales rep performance and activity' },
       { id: 'o.dealersupdate', label: 'Dealers Update', icon: 'user-round-cog', view: 'o.dealersupdate', ref: '5.7.14', description: 'Amend dealer records and terms' },
       { id: 'o.returns', label: 'Return Reports', icon: 'undo-2', view: 'o.returns', ref: '5.7.15', description: 'All returns across showrooms' },
       { id: 'o.outsource', label: 'Out-Source Stock Report', icon: 'external-link', view: 'o.outsource', ref: '5.7.16', description: 'Position and movement of outsourced stock' },
@@ -376,18 +401,90 @@ const costCalcChildren = (factories) =>
  
 const firstLeafOf = (item) => (item.children ? item.children[0] : item)
  
+// Setup entries that still make sense inside one factory. "Factories" is left
+// out: you leave the factory view to manage the list of factories.
+const FACTORY_SETUP_KEEP = new Set(['f.units', 'f.categories', 'f.suppliers', 'f.manufacturers'])
+
+/**
+ * Factory view: the sidebar shows only this factory's home, the one Factory
+ * dropdown and the essentials. Showroom, Account, Cashier and every other
+ * company-wide module are hidden.
+ */
+const ESSENTIAL_SETTINGS = {
+  id: 'settings',
+  label: 'Settings',
+  icon: 'settings',
+  items: [
+    { id: 's.company', label: 'Company Settings', icon: 'building-2', view: 's.company', description: 'Company name, address, and contact details' },
+    { id: 'p.password', label: 'Change My Password', icon: 'key-round', view: 'p.password', description: 'Update your own account password' },
+  ],
+}
+
+// Showroom entries that make no sense inside one showroom: the register is
+// where showrooms are opened from, so you leave the showroom view to manage it.
+const SHOWROOM_HIDE = new Set(['s.showroomreg2'])
+
+/**
+ * Showroom view: the same shape as the factory view — this showroom's home,
+ * the one Showroom dropdown and the essentials. Everything else is hidden.
+ */
+function showroomModeModules(activeShowroom) {
+  const showroomModule = baseModules.find((m) => m.id === 'showroom')
+  return [
+    {
+      id: 'home',
+      label: activeShowroom.name,
+      icon: 'store',
+      standalone: true,
+      items: [
+        { id: 'sh.home', label: 'Showroom overview', icon: 'layout-grid', view: 'sh.home', description: `Everything for ${activeShowroom.name}` },
+      ],
+    },
+    { ...showroomModule, items: showroomModule.items.filter((i) => !SHOWROOM_HIDE.has(i.id)) },
+    ESSENTIAL_SETTINGS,
+  ]
+}
+
+function factoryModeModules(factories, activeFactory) {
+  const factoryModule = baseModules.find((m) => m.id === 'factory')
+  return [
+    {
+      id: 'home',
+      label: activeFactory.name,
+      icon: 'factory',
+      standalone: true,
+      items: [
+        { id: 'f.home', label: 'Factory overview', icon: 'layout-grid', view: 'f.home', description: `Everything for ${activeFactory.name}` },
+      ],
+    },
+    {
+      ...factoryModule,
+      items: factoryModule.items.map((i) => {
+        if (i.id === 'f.setup') return { ...i, children: i.children.filter((c) => FACTORY_SETUP_KEEP.has(c.id)) }
+        if (i.id === 'f.costcalc') return { ...i, children: costCalcChildren(factories) }
+        return i
+      }),
+    },
+    ESSENTIAL_SETTINGS,
+  ]
+}
+
 /** Builds the module tree and every lookup that used to be a module-level constant. */
-export function buildNav(factories = []) {
-  const navModules = baseModules.map((m) =>
-    m.id !== 'factory'
-      ? m
-      : {
-          ...m,
-          items: m.items.map((i) =>
-            i.id === 'f.costcalc' ? { ...i, children: costCalcChildren(factories) } : i,
-          ),
-        },
-  )
+export function buildNav(factories = [], activeFactory = null, activeShowroom = null) {
+  const navModules = activeFactory
+    ? factoryModeModules(factories, activeFactory)
+    : activeShowroom
+    ? showroomModeModules(activeShowroom)
+    : baseModules.map((m) =>
+        m.id !== 'factory'
+          ? m
+          : {
+              ...m,
+              items: m.items.map((i) =>
+                i.id === 'f.costcalc' ? { ...i, children: costCalcChildren(factories) } : i,
+              ),
+            },
+      )
  
   /** Flat list of every navigable leaf (items without children, plus all children). */
   const navLeaves = navModules.flatMap((m) =>
@@ -425,8 +522,8 @@ export function buildNav(factories = []) {
  
 /** The live nav, rebuilt whenever the factories in the store change. */
 export function useNav() {
-  const { factories } = useStore()
-  return useMemo(() => buildNav(factories), [factories])
+  const { factories, activeFactory, activeShowroom } = useStore()
+  return useMemo(() => buildNav(factories, activeFactory, activeShowroom), [factories, activeFactory, activeShowroom])
 }
  
 // Static, factory-less versions so any file that still imports these keeps

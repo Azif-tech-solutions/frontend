@@ -37,6 +37,44 @@ export default class AuthApi extends BaseApi {
   }
 
 
+  /**
+   * POST /auth/switch-location — work inside one factory or showroom. The new
+   * tokens confine every list, report and write to it; null = whole company.
+   */
+  async switchLocation(locationId: string | null) {
+    const data = await this.request<LoginResponse>("switch-location", {
+      method: "POST",
+      auth: true,
+      body: { locationId },
+    });
+    this.storeTokens(data.data.accessToken, data.data.refreshToken);
+    return data;
+  }
+
+  /** GET /auth/locations — every factory and showroom this user can work in ({ id, code, name, type, active }). */
+  async listLocations() {
+    return this.request<{ data: { id: string; code: string; name: string; type: string; active: boolean }[] }>("locations", {
+      method: "GET",
+      auth: true,
+    });
+  }
+
+  /** POST /auth/forgot-password — emails a verification code. Also how an invited member sets their first password. */
+  async forgotPassword(email: string) {
+    return this.request<{ data: { message: string; status: string } }>("forgot-password", {
+      method: "POST",
+      body: { email },
+    });
+  }
+
+  /** POST /auth/reset-password — sets a new password with the emailed code. */
+  async resetPassword(resetToken: string, newPassword: string) {
+    return this.request<{ data: { message: string; status: string } }>("reset-password", {
+      method: "POST",
+      body: { resetToken, newPassword },
+    });
+  }
+
   async changePassword(credentials: ChangePasswordCredentials) {
     const data = await this.request<ChangePasswordResponse>("change-password", {
       method: "POST",
