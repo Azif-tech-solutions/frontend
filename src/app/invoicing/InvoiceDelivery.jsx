@@ -1,128 +1,166 @@
+// InvoiceDelivery.jsx — Invoicing › Invoice Delivery
+// Email status of every issued invoice (GET /invoicing/deliveries). Click a row
+// to (re)send it by email (POST /invoicing/invoices/{id}/deliveries) or open it.
 import { useState } from 'react'
 import { Badge } from '../../ds/components/core/Badge.jsx'
 import { Button } from '../../ds/components/core/Button.jsx'
-import { Icon } from '../../ds/components/core/Icon.jsx'
+import Loader from '../../ds/components/core/Loader.jsx'
+import SearchableSelect from '../../ds/components/core/SearchableSelect.jsx'
 import { Input } from '../../ds/components/forms/Input.jsx'
 import { Select } from '../../ds/components/forms/Select.jsx'
-import { RegisterShell } from '../shells/RegisterShell.jsx'
-import { Panel, Callout } from '../shells/Page.jsx'
-import { showrooms } from '../sampleShowroom.js'
-import { DELIVERY_TONE, emailTemplates } from '../sampleInvoicing.js'
-import { allInvoices } from './invoiceModel.js'
-import { money, moneyShort } from '../utils.js'
+import { Segmented } from '../../ds/components/navigation/Segmented.jsx'
+import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
+import { ReportShell } from '../shells/ReportShell.jsx'
+import { MetaRow } from '../shells/Page.jsx'
+import { useStore } from '../store.jsx'
+import { fmt, fmtDate, fmtDateTime, money, moneyShort } from '../utils.js'
+import InvoiceApi from '../../api/InvoiceApi.ts'
+import {
+  PAGE_SIZE, DELIVERY_FILTER, deliveryTone, openInvoice, searchShowrooms,
+  usePagedList, useDebounced,
+} from './invoiceShared.js'
 
-const TABS = [
-  { value: 'all', label: 'All invoices', icon: 'files' },
-  { value: 'Failed', label: 'Failed', icon: 'circle-x' },
-  { value: 'No email on file', label: 'No email on file', icon: 'mail-x' },
+const invoiceApi = new InvoiceApi()
+const fetchDeliveries = (q) => invoiceApi.listDeliveries(q)
+
+const TEMPLATES = [
+  { value: 'STANDARD', label: 'Standard invoice email' },
+  { value: 'REMINDER', label: 'Payment reminder' },
 ]
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const val = (e) => (e?.target ? e.target.value : e)
 
-export default function InvoiceDelivery({ leaf, moduleLabel, parentLabel }) {
-  const [tab, setTab] = useState('all')
+function SendDialog({ row, onClose, onSent, onOpen }) {
+  const { showToast } = useStore()
+  const [email, setEmail] = useState(row?.email || '')
+  const [template, setTemplate] = useState(row?.deliveryCode === 'SENT' ? 'REMINDER' : 'STANDARD')
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState(false)
+  const emailError = email.trim() && !EMAIL_RE.test(email.trim()) ? 'Enter a valid email address' : undefined
+  const canSend = !!email.trim() && !emailError && !busy
 
-  const issued = allInvoices.filter((i) => i.status !== 'Draft')
-  const rows = tab === 'all' ? issued : issued.filter((i) => i.delivery === tab)
+  async function send() {
+    if (!canSend) return
+    setBusy(true)
+    try {
+      await invoiceApi.createInvoiceDelivery(row.invoiceId, { recipientEmail: email.trim(), template, message: message.trim() || undefined })
+      showToast('Email queued', `${row.number} will be sent to ${email.trim()}.`)
+      onSent()
+    } catch (e) {
+      showToast('Could not send invoice', e.message, true)
+    } finally {
+      setBusy(false)
+    }
+  }
 
-  const sent = issued.filter((i) => i.delivery === 'Sent')
-  const failed = issued.filter((i) => i.delivery === 'Failed')
-  const noEmail = issued.filter((i) => i.delivery === 'No email on file')
+  return (
+    <Dialog
+      open
+      width={540}
+      title={`Email ${row.number}`}
+      description={`${row.customer || '—'} · ${money(row.total)}`}
+      onClose={() => !busy && onClose()}
+      footer={
+        <>
+          <Button variant="ghost" iconLeft="external-link" onClick={onOpen} disabled={busy}>Open invoice</Button>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button iconLeft="send" onClick={send} disabled={!canSend}>{busy ? 'Sending…' : 'Send email'}</Button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div>
+          <MetaRow label="Last status" value={<Badge tone={deliveryTone(row.deliveryCode || row.delivery)}>{row.delivery || '—'}</Badge>} />
+          <MetaRow label="Attempts" value={fmt(row.attempts || 0)} />
+          <MetaRow label="Last attempt" value={row.lastAttemptAt ? fmtDateTime(row.lastAttemptAt) : '—'} />
+        </div>
+        <Input label="Send to *" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="customer@example.com" error={emailError} />
+        <Select label="Template" options={TEMPLATES} value={template} onChange={(e) => setTemplate(val(e))} />
+        <Input label="Message (optional)" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Added above the invoice in the email" />
+      </div>
+    </Dialog>
+  )
+}
+
+export default function InvoiceDelivery({ leaf, moduleLabel, parentLabel, onNavigate }) {
+  const [search, setSearch] = useState('')
+  const [delivery, setDelivery] = useState('')
+  const [showroom, setShowroom] = useState(null)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [page, setPage] = useState(0)
+  const [sending, setSending] = useState(null)
+  const q = useDebounced(search.trim())
+  const dateError = from && to && to < from ? 'Must be on or after From' : undefined
+
+  const { data, items, summary: s, loading, reload } = usePagedList(
+    fetchDeliveries,
+    { q, delivery, locationId: showroom?.id, from: dateError ? undefined : from, to: dateError ? undefined : to, page, size: PAGE_SIZE },
+    'Could not load deliveries',
+  )
 
   const columns = [
-    { key: 'number', label: 'Invoice', width: 140, mono: true },
-    { key: 'issued', label: 'Issued', width: 135 },
-    { key: 'customer', label: 'Customer', width: 250 },
-    {
-      key: 'email', label: 'Registered email', width: 260,
-      render: (i) => (i.email || <span style={{ color: 'var(--text-subtle)' }}>None on file</span>),
-    },
-    { key: 'showroom', label: 'Issued at', width: 185 },
-    { key: 'total', label: 'Invoice value', width: 175, align: 'right', mono: true, render: (i) => money(i.total) },
-    {
-      key: 'delivery', label: 'Delivery status', width: 180,
-      render: (i) => <Badge tone={DELIVERY_TONE[i.delivery] || 'neutral'}>{i.delivery}</Badge>,
-    },
-    {
-      key: 'deliveredAt', label: 'Last attempt', width: 190,
-      render: (i) => (i.deliveredAt || <span style={{ color: 'var(--text-subtle)' }}>—</span>),
-    },
-    {
-      key: 'action', label: 'Action', width: 230, sortable: false,
-      render: (i) => (
-        <div style={{ display: 'flex', gap: 6 }}>
-          <Button size="sm" variant="secondary" iconLeft="download">PDF</Button>
-          <Button size="sm" variant={i.delivery === 'Sent' ? 'secondary' : 'primary'} iconLeft="send">
-            {i.delivery === 'Sent' ? 'Resend' : i.delivery === 'Failed' ? 'Retry' : 'Send to…'}
-          </Button>
-        </div>
-      ),
-    },
+    { key: 'number', label: 'Invoice', width: 110, mono: true },
+    { key: 'issued', label: 'Issued', width: 110, render: (r) => (r.issued ? fmtDate(r.issued) : '—') },
+    { key: 'customer', label: 'Customer', width: 200 },
+    { key: 'email', label: 'Email', width: 220, render: (r) => r.email || <span style={{ color: 'var(--text-muted)' }}>No email on file</span> },
+    { key: 'showroom', label: 'Showroom', width: 160, render: (r) => r.showroom || '—' },
+    { key: 'total', label: 'Total', width: 130, align: 'right', mono: true, render: (r) => money(r.total) },
+    { key: 'delivery', label: 'Status', width: 130, render: (r) => <Badge tone={deliveryTone(r.deliveryCode || r.delivery)}>{r.delivery || '—'}</Badge> },
+    { key: 'attempts', label: 'Attempts', width: 90, align: 'right', mono: true, render: (r) => fmt(r.attempts || 0) },
+    { key: 'lastAttemptAt', label: 'Last attempt', width: 160, render: (r) => (r.lastAttemptAt ? fmtDateTime(r.lastAttemptAt) : '—') },
   ]
 
   return (
-    <RegisterShell
+    <ReportShell
       wide
-      crumbs={[moduleLabel, parentLabel]}
-      title={leaf?.label || 'Invoice PDF & Email Delivery'}
-      icon={leaf?.icon}
-      description="Render any issued invoice as a print-ready PDF and deliver it to the customer's registered email, with delivery status visible against every invoice."
-      headerActions={<Button iconLeft="download">Bulk export PDFs</Button>}
-      tabs={TABS}
-      tab={tab}
-      onTabChange={setTab}
-      searchPlaceholder="Search by invoice number, customer or email…"
-      filters={<Select options={showrooms} placeholder="All showrooms" style={{ width: 190 }} />}
+      crumbs={[moduleLabel, parentLabel].filter(Boolean)}
+      title={leaf?.label || 'Invoice Delivery'}
+      icon={leaf?.icon || 'mail'}
+      description="Whether each issued invoice reached the customer by email. Click a row to send it again, send a payment reminder or open the invoice."
       stats={[
-        { label: 'Invoices issued', value: String(issued.length) },
-        { label: 'Delivered', value: String(sent.length), delta: `${Math.round((sent.length / issued.length) * 100)}% of issued` },
-        { label: 'Failed delivery', value: String(failed.length), tone: failed.length ? 'negative' : undefined, hint: failed.length ? 'Retryable' : undefined },
-        { label: 'No email on file', value: String(noEmail.length), tone: noEmail.length ? 'warning' : undefined, hint: noEmail.length ? moneyShort(noEmail.reduce((n, i) => n + i.total, 0)) : undefined },
+        { label: 'Issued', value: fmt(s.issued ?? 0) },
+        { label: 'Delivered', value: fmt(s.delivered ?? 0), hint: `${s.deliveredPct ?? 0}% of issued` },
+        { label: 'Failed', value: fmt(s.failed ?? 0), tone: s.failed ? 'negative' : undefined },
+        { label: 'No email on file', value: fmt(s.noEmailCount ?? 0), hint: moneyShort(s.noEmailValue), tone: s.noEmailCount ? 'warning' : undefined },
       ]}
       columns={columns}
-      rows={rows}
-      emptyTitle={tab === 'all' ? 'No invoices issued' : `No invoices with status “${tab}”`}
-      emptyDescription={tab !== 'all' ? 'Every invoice has been delivered successfully.' : undefined}
-      footnote="Retrying a failed delivery reuses the same invoice — the number and its data never change. Bulk export respects the same access permissions as opening an invoice individually."
-    >
-      {failed.length > 0 && (
-        <Callout tone="danger" icon="circle-alert" title={`${failed.length} invoice failed to deliver`}>
-          {failed.map((i) => `${i.number} to ${i.customer}`).join(', ')}. Retry the send or redirect it to an
-          alternate address — the invoice keeps its original number and data either way.
-        </Callout>
-      )}
-      {noEmail.length > 0 && (
-        <Callout tone="warning" icon="mail-x" title={`${noEmail.length} customers have no email on file`}>
-          {[...new Set(noEmail.map((i) => i.customer))].join(', ')} cannot receive invoices automatically. Add an
-          address in Customer Contacts, or send each invoice manually to an alternate address.
-        </Callout>
-      )}
-
-      <Panel title="Send or redirect" description="Deliver an invoice PDF to an address other than the one on file.">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 14, alignItems: 'end' }}>
-          <Select
-            label="Invoice"
-            options={issued.map((i) => ({ value: i.number, label: `${i.number} — ${i.customer}` }))}
-            placeholder="Select invoice…"
+      rows={items.map((r) => ({ ...r, id: r.invoiceId }))}
+      tableTitle="Invoice emails"
+      onRowClick={setSending}
+      pagination={{ page, pageCount: data?.totalPages || 0, pageSize: PAGE_SIZE, total: data?.totalItems || 0, onPage: setPage }}
+      tableActions={
+        <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <Input label="Search" placeholder="INV-12, customer or email" value={search} onChange={(e) => { setPage(0); setSearch(e.target.value) }} />
+          <SearchableSelect
+            label="Showroom"
+            value={showroom}
+            onChange={(v) => { setPage(0); setShowroom(v) }}
+            fetcher={searchShowrooms}
+            getOptionLabel={(l) => l.name || l.code}
+            getOptionValue={(l) => l.id}
+            placeholder="All showrooms"
+            width={190}
           />
-          <Input label="Send to" placeholder="name@company.com" iconLeft="mail" />
-          <Select label="Message template" options={emailTemplates} placeholder="Select template…" />
-          <Button iconLeft="send">Send PDF</Button>
+          <Input label="Issued from" type="date" value={from} onChange={(e) => { setPage(0); setFrom(e.target.value) }} />
+          <Input label="Issued to" type="date" value={to} onChange={(e) => { setPage(0); setTo(e.target.value) }} error={dateError} />
+          <Segmented options={DELIVERY_FILTER} value={delivery} onChange={(v) => { setPage(0); setDelivery(v) }} size="sm" />
         </div>
-      </Panel>
-
-      <Panel title="Bulk export" description="Export invoice PDFs for a date range, for offline recordkeeping.">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, alignItems: 'end' }}>
-          <Input label="From" type="date" />
-          <Input label="To" type="date" />
-          <Select options={showrooms} label="Showroom" placeholder="All showrooms" />
-          <Button variant="secondary" iconLeft="download">Export ZIP</Button>
-        </div>
-        <div style={{ marginTop: 12, display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-          <Icon name="info" size={13} color="var(--text-subtle)" style={{ marginTop: 2 }} />
-          <span style={{ font: 'var(--type-caption)', color: 'var(--text-subtle)', lineHeight: 1.6 }}>
-            Exported PDFs match the on-screen invoice exactly, including company branding, totals and line items.
-          </span>
-        </div>
-      </Panel>
-    </RegisterShell>
+      }
+      emptyTitle="No invoice emails"
+      emptyDescription="No issued invoice matches these filters."
+      footnote="Invoices with no email on file can still be sent by typing an address. To save the address for next time, update the customer's record."
+    >
+      {loading && <Loader label="Loading deliveries…" />}
+      {sending && (
+        <SendDialog
+          key={sending.invoiceId}
+          row={sending}
+          onClose={() => setSending(null)}
+          onSent={() => { setSending(null); reload() }}
+          onOpen={() => openInvoice(onNavigate, sending.invoiceId)}
+        />
+      )}
+    </ReportShell>
   )
 }

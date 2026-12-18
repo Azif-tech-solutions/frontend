@@ -163,6 +163,7 @@ import { Input } from '../../ds/components/forms/Input.jsx'
 import { Select } from '../../ds/components/forms/Select.jsx'
 import { Switch } from '../../ds/components/forms/Switch.jsx'
 import Loader from '../../ds/components/core/Loader.jsx'
+import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
 import { ReportTable } from '../../ds/components/data/ReportTable.jsx'
 import { RegisterShell } from '../shells/RegisterShell.jsx'
 import { FormShell } from '../shells/FormShell.jsx'
@@ -590,6 +591,27 @@ function RateHistory({ crumbs, row, beneficiaryType, onBack, onSetRate }) {
   const { showToast } = useStore()
   const [history, setHistory] = useState([])
   const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [editing, setEditing] = useState(null) // future-dated history row being edited
+  const [withdrawing, setWithdrawing] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  // Only rates that haven't taken effect yet can be edited or withdrawn.
+  const isFuture = (h) => h.effectiveFrom && h.effectiveFrom > today()
+
+  async function withdraw() {
+    setBusy(true)
+    try {
+      await communicationApi.deleteRate(withdrawing.id)
+      showToast('Rate withdrawn', `The rate from ${fmtDate(withdrawing.effectiveFrom)} will not take effect.`)
+      setWithdrawing(null)
+      setReloadKey((k) => k + 1)
+    } catch (e) {
+      showToast('Could not withdraw rate', e.message, true)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -611,7 +633,7 @@ function RateHistory({ crumbs, row, beneficiaryType, onBack, onSetRate }) {
     return () => {
       cancelled = true
     }
-  }, [row.stockItem?.id, beneficiaryType, showToast])
+  }, [row.stockItem?.id, beneficiaryType, showToast, reloadKey])
 
   const columns = [
     { key: 'effectiveFrom', label: 'Effective from', width: 150, render: (h) => (h.effectiveFrom ? fmtDate(h.effectiveFrom) : '—') },
@@ -621,11 +643,44 @@ function RateHistory({ crumbs, row, beneficiaryType, onBack, onSetRate }) {
     { key: 'referencePrice', label: 'Reference price', width: 160, align: 'right', mono: true, render: (h) => money(h.referencePrice || 0) },
     { key: 'setBy', label: 'Set by', width: 180, render: (h) => h.setBy?.name || '—' },
     { key: 'note', label: 'Note', width: 260, render: (h) => h.note || '—' },
+    {
+      key: 'actions',
+      label: '',
+      width: 190,
+      render: (h) =>
+        isFuture(h) ? (
+          <div style={{ display: 'flex', gap: 6 }}>
+            <Button variant="ghost" size="sm" iconLeft="pencil" onClick={() => setEditing(h)}>Edit</Button>
+            <Button variant="ghost" size="sm" iconLeft="x" onClick={() => setWithdrawing(h)}>Withdraw</Button>
+          </div>
+        ) : null,
+    },
   ]
 
   return (
     <>
       {loading && <Loader overlay label="Loading rate history…" />}
+      {editing && (
+        <EditRateDialog
+          rate={editing}
+          price={row.sellingPrice}
+          onClose={() => setEditing(null)}
+          onSaved={() => { setEditing(null); setReloadKey((k) => k + 1) }}
+        />
+      )}
+      <Dialog
+        open={!!withdrawing}
+        width={440}
+        title="Withdraw this future rate?"
+        description={withdrawing ? `${rateText(withdrawing.rateType, withdrawing.rate)} from ${fmtDate(withdrawing.effectiveFrom)} will be removed. The rate in force today is unchanged.` : ''}
+        onClose={() => !busy && setWithdrawing(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setWithdrawing(null)} disabled={busy}>Keep it</Button>
+            <Button variant="danger" iconLeft="x" onClick={withdraw} disabled={busy}>{busy ? 'Withdrawing…' : 'Withdraw rate'}</Button>
+          </>
+        }
+      />
       <FormShell
         wide
         crumbs={crumbs}
@@ -645,7 +700,7 @@ function RateHistory({ crumbs, row, beneficiaryType, onBack, onSetRate }) {
           </div>
         }
       >
-        <Panel title="History" padding={0}>
+        <Panel title="History" description="Rates dated after today can still be edited or withdrawn." padding={0}>
           {history.length === 0 && !loading ? (
             <EmptyState
               compact
@@ -665,6 +720,222 @@ function RateHistory({ crumbs, row, beneficiaryType, onBack, onSetRate }) {
         </Panel>
       </FormShell>
     </>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Edit a future-dated rate (PUT /communication/rates/{id})           */
+/* ------------------------------------------------------------------ */
+function EditRateDialog({ rate, price, onClose, onSaved }) {
+  const { showToast } = useStore()
+  const [rateType, setRateType] = useState(rate.rateType || 'PER_UNIT')
+  const [value, setValue] = useState(rate.rate != null ? String(rate.rate) : '')
+  const [effectiveFrom, setEffectiveFrom] = useState(rate.effectiveFrom || '')
+  const [active, setActive] = useState(isActive(rate.status))
+  const [note, setNote] = useState(rate.note || '')
+  const [saving, setSaving] = useState(false)
+
+  const n = Number(value)
+  const err =
+    value === '' || !(n >= 0) ? 'Enter a rate'
+      : isPct(rateType) && n > 100 ? 'A percentage cannot exceed 100'
+      : !effectiveFrom || effectiveFrom <= today() ? 'Effective date must be after today'
+      : ''
+
+  async function save() {
+    if (err) return
+    setSaving(true)
+    try {
+      await communicationApi.editRate(rate.id, {
+        rateType,
+        rate: n,
+        status: active ? 'ACTIVE' : 'INACTIVE',
+        effectiveFrom,
+        note: note.trim() || undefined,
+      })
+      showToast('Rate updated', `${rateText(rateType, n)} from ${fmtDate(effectiveFrom)}`)
+      onSaved()
+    } catch (e) {
+      showToast('Could not update rate', e.message, true)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const perUnit = perUnitOf(rateType, n, price)
+  return (
+    <Dialog
+      open
+      width={500}
+      title="Edit future rate"
+      description="Only rates that have not taken effect yet can be changed."
+      onClose={() => !saving && onClose()}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button iconLeft="check" onClick={save} disabled={saving || !!err}>{saving ? 'Saving…' : 'Save changes'}</Button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <Select label="Rate type" options={RATE_TYPES} value={rateType} onChange={(v) => setRateType(val(v))} />
+        <Input
+          label={isPct(rateType) ? 'Rate (%)' : 'Rate per unit (₦)'}
+          type="number"
+          value={value}
+          onChange={(e) => setValue(val(e))}
+          hint={perUnit != null && value !== '' ? `${money(perUnit)} per unit` : undefined}
+        />
+        <Input label="Effective from" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(val(e))} error={value !== '' ? err : undefined} />
+        <Switch label="Active" checked={active} onChange={setActive} />
+        <Input label="Note" hint="Optional" value={note} onChange={(e) => setNote(val(e))} />
+      </div>
+    </Dialog>
+  )
+}
+
+/* ------------------------------------------------------------------ */
+/*  Bulk rates (POST /communication/rates/bulk)                        */
+/* ------------------------------------------------------------------ */
+function BulkRateForm({ crumbs, beneficiaryType: initialType, onBack, onSaved }) {
+  const { showToast } = useStore()
+  const [beneficiaryType, setBeneficiaryType] = useState(initialType || 'DEALER')
+  const [effectiveFrom, setEffectiveFrom] = useState(today())
+  const [onlyUnrated, setOnlyUnrated] = useState(false)
+  const [searchInput, setSearchInput] = useState('')
+  const [search, setSearch] = useState('')
+  const [products, setProducts] = useState([])
+  const [loading, setLoading] = useState(false)
+  // stockItemId -> { rateType, rate, product }; kept across searches so nothing typed is lost.
+  const [entries, setEntries] = useState({})
+  const [submitting, setSubmitting] = useState(false)
+  const [result, setResult] = useState(null)
+
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(searchInput.trim()), 300)
+    return () => clearTimeout(t)
+  }, [searchInput])
+
+  useEffect(() => {
+    let cancelled = false
+    const run = async () => {
+      setLoading(true)
+      try {
+        const res = await communicationApi.listRates({ beneficiaryType, includeUnrated: true, q: search || undefined, page: 0, size: 100 })
+        if (!cancelled) setProducts(res?.data?.items || [])
+      } catch (e) {
+        if (!cancelled) showToast('Could not load products', e.message, true)
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
+    }
+    run()
+    return () => { cancelled = true }
+  }, [beneficiaryType, search, showToast])
+
+  const setEntry = (r, patch) => {
+    const id = r.stockItem?.id
+    setEntries((prev) => ({
+      ...prev,
+      [id]: { rateType: r.rateType || 'PER_UNIT', rate: '', product: r.product || r.stockItem?.name, ...prev[id], ...patch },
+    }))
+  }
+
+  const filled = Object.entries(entries).filter(([, e]) => e.rate !== '' && Number(e.rate) >= 0)
+  const bad = filled.find(([, e]) => isPct(e.rateType) && Number(e.rate) > 100)
+  const dateErr = !effectiveFrom || effectiveFrom < today() ? 'Effective date cannot be in the past' : ''
+  const canSubmit = filled.length > 0 && !bad && !dateErr && !submitting
+
+  async function submit() {
+    if (!canSubmit) return
+    setSubmitting(true)
+    try {
+      const res = await communicationApi.setBulkRates({
+        beneficiaryType,
+        effectiveFrom,
+        rows: filled.map(([stockItemId, e]) => ({ stockItemId, rateType: e.rateType, rate: Number(e.rate), status: 'ACTIVE' })),
+      })
+      const out = res?.data || {}
+      const skipped = (out.skipped || []).map((k) => ({ ...k, product: filled[k.row]?.[1]?.product || `Row ${k.row + 1}` }))
+      setResult({ created: out.created ?? 0, skipped })
+      showToast('Rates saved', `${out.created ?? 0} set${skipped.length ? `, ${skipped.length} skipped` : ''}`)
+      if (!skipped.length) onSaved()
+      else setEntries({})
+    } catch (e) {
+      showToast('Could not save rates', e.message, true)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const shown = onlyUnrated ? products.filter((r) => !r.rateType) : products
+  const columns = [
+    { key: 'code', label: 'Code', width: 110, mono: true },
+    { key: 'product', label: 'Product', width: 220 },
+    { key: 'current', label: 'Current rate', width: 140, align: 'right', mono: true, render: (r) => (r.rateType ? rateText(r.rateType, r.rate) : '—') },
+    {
+      key: 'rateType', label: 'New rate type', width: 190,
+      render: (r) => (
+        <Select
+          options={RATE_TYPES}
+          value={entries[r.stockItem?.id]?.rateType || r.rateType || 'PER_UNIT'}
+          onChange={(v) => setEntry(r, { rateType: val(v) })}
+        />
+      ),
+    },
+    {
+      key: 'rate', label: 'New rate', width: 150,
+      render: (r) => (
+        <Input
+          type="number"
+          placeholder={isPct(entries[r.stockItem?.id]?.rateType || r.rateType) ? '%' : '₦'}
+          value={entries[r.stockItem?.id]?.rate ?? ''}
+          onChange={(e) => setEntry(r, { rate: val(e) })}
+        />
+      ),
+    },
+  ]
+
+  return (
+    <FormShell
+      wide
+      crumbs={crumbs}
+      title="Set rates in bulk"
+      icon="layers"
+      description="Type a new rate against each product you want to change. Products left blank are not touched. Every row takes effect on the same date."
+      submitLabel={submitting ? 'Saving…' : `Save ${filled.length || ''} rate${filled.length === 1 ? '' : 's'}`}
+      onSubmit={submit}
+      onCancel={onBack}
+      loading={submitting}
+      note={bad ? `${bad[1].product}: a percentage cannot exceed 100` : dateErr || undefined}
+    >
+      <Panel>
+        <FieldSet columns={3}>
+          <Select label="Beneficiary" options={BENEFICIARY_TYPES} value={beneficiaryType} onChange={(v) => { setBeneficiaryType(val(v)); setEntries({}) }} />
+          <Input label="Effective from" type="date" value={effectiveFrom} onChange={(e) => setEffectiveFrom(val(e))} error={dateErr || undefined} />
+          <Input label="Find products" placeholder="Code or name…" value={searchInput} onChange={(e) => setSearchInput(val(e))} />
+        </FieldSet>
+        <div style={{ marginTop: 12 }}>
+          <Switch label="Only products with no rate yet" checked={onlyUnrated} onChange={setOnlyUnrated} />
+        </div>
+      </Panel>
+
+      {result && result.skipped.length > 0 && (
+        <Callout tone="warning" title={`${result.created} saved, ${result.skipped.length} skipped`}>
+          {result.skipped.map((k) => `${k.product}: ${k.reason}`).join(' · ')}
+        </Callout>
+      )}
+
+      <Panel title={`Products${filled.length ? ` — ${filled.length} to save` : ''}`} padding={0}>
+        {loading ? (
+          <div style={{ padding: 20, color: 'var(--text-muted)' }}>Loading products…</div>
+        ) : shown.length === 0 ? (
+          <EmptyState compact icon="package" title="No products match" description="Change the search or switch off the filter." />
+        ) : (
+          <ReportTable columns={columns} rows={shown} rowKey={(r) => r.stockItem?.id || r.code} stickyHeader={false} style={{ border: 'none', borderRadius: 0 }} />
+        )}
+      </Panel>
+    </FormShell>
   )
 }
 
@@ -796,7 +1067,7 @@ export default function CommsGuide({ leaf, moduleLabel, parentLabel }) {
   const { showToast } = useStore()
   const crumbs = [moduleLabel, parentLabel, leaf?.label].filter(Boolean)
 
-  const [mode, setMode] = useState('list') // list | create | history
+  const [mode, setMode] = useState('list') // list | create | history | bulk
   const [selected, setSelected] = useState(null) // list row for history / prefill
 
   // List state
@@ -875,6 +1146,10 @@ export default function CommsGuide({ leaf, moduleLabel, parentLabel }) {
         onSaved={backToList}
       />
     )
+  }
+
+  if (mode === 'bulk') {
+    return <BulkRateForm crumbs={crumbs} beneficiaryType={beneficiaryType} onBack={backToList} onSaved={backToList} />
   }
 
   if (mode === 'history' && selected) {
@@ -964,11 +1239,12 @@ export default function CommsGuide({ leaf, moduleLabel, parentLabel }) {
         title={leaf?.label || 'Comms. Guide'}
         icon={leaf?.icon}
         description="Define the commission rate attached to each finished product. These rates are what the Comms Allocator uses to compute what every beneficiary has earned each month."
-        createLabel="Set rate"
-        onCreate={() => {
-          setSelected(null)
-          setMode('create')
-        }}
+        headerActions={
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button variant="secondary" iconLeft="layers" onClick={() => setMode('bulk')}>Bulk set rates</Button>
+            <Button iconLeft="plus" onClick={() => { setSelected(null); setMode('create') }}>Set rate</Button>
+          </div>
+        }
         search={searchInput}
         onSearch={setSearchInput}
         searchPlaceholder="Search by product code or name…"

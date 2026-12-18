@@ -1005,6 +1005,7 @@ interface PettyCashFundingData {
   amount: number;
   transferOrChequeReference: string;
   authorisedBy: string;
+  depositorName?: string | null;
   description: string;
   fundedBy: {
     id: string;
@@ -1027,6 +1028,7 @@ export interface CreatePettyCashFunding{
   fundingDate: string;
   transferOrChequeReference: string;
   authorisedBy: string;
+  depositorName?: string;
   description: string;
 }
 

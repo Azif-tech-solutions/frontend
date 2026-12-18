@@ -1,176 +1,192 @@
+// DebtorsList.jsx — Menu › Debtors List (PRD 5.8.3)
+// One row per customer with an open balance (GET /invoicing/debtors). Click a
+// debtor to see their account and invoice history (GET /invoicing/debtors/{id});
+// click an invoice there to open it.
 import { useState } from 'react'
 import { Badge } from '../../ds/components/core/Badge.jsx'
 import { Button } from '../../ds/components/core/Button.jsx'
+import Loader from '../../ds/components/core/Loader.jsx'
+import SearchableSelect from '../../ds/components/core/SearchableSelect.jsx'
+import { Input } from '../../ds/components/forms/Input.jsx'
+import { Select } from '../../ds/components/forms/Select.jsx'
+import { Segmented } from '../../ds/components/navigation/Segmented.jsx'
+import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
 import { ReportTable } from '../../ds/components/data/ReportTable.jsx'
 import { ReportShell } from '../shells/ReportShell.jsx'
-import { Page, Panel, MetaRow, Callout } from '../shells/Page.jsx'
-import { PageHeader } from '../shells/PageHeader.jsx'
-import { showrooms } from '../sampleShowroom.js'
-import { customerTypes } from '../sampleOthers.js'
-import { debtors } from '../sampleMenu.js'
-import { fmt, money, moneyShort } from '../utils.js'
+import { Panel, MetaRow, Callout } from '../shells/Page.jsx'
+import { fmt, fmtDate, fmtDateTime, money, moneyShort } from '../utils.js'
+import InvoiceApi from '../../api/InvoiceApi.ts'
+import {
+  PAGE_SIZE, AGEING, CUSTOMER_TYPES, CUSTOMER_TYPE_LABEL, statusTone, openInvoice,
+  searchShowrooms, usePagedList, useDebounced,
+} from '../invoicing/invoiceShared.js'
 
-/** Age of the oldest unpaid invoice decides how urgent the debt is. */
-function ageing(days) {
-  if (days > 60) return { label: 'Over 60 days', tone: 'danger' }
-  if (days > 30) return { label: '31–60 days', tone: 'warning' }
-  return { label: 'Within 30 days', tone: 'success' }
-}
+const invoiceApi = new InvoiceApi()
+const fetchDebtors = (q) => invoiceApi.listDebtors(q)
+const DETAIL_SIZE = 20
 
-/** Drill-down the PRD describes as opening on double-click. */
-function DebtorDetail({ debtor, onBack, crumbs }) {
-  const invoiced = debtor.transactions.reduce((n, t) => n + t.value, 0)
-  const paid = debtor.transactions.reduce((n, t) => n + t.paid, 0)
-  const overLimit = debtor.outstanding > debtor.creditLimit
+const AGEING_TONE = { NOT_DUE: 'neutral', WITHIN_30: 'warning', DAYS_31_60: 'danger', OVER_60: 'danger' }
+const val = (e) => (e?.target ? e.target.value : e)
 
-  const columns = [
-    { key: 'date', label: 'Date', width: 135 },
-    { key: 'ref', label: 'Invoice', width: 140, mono: true },
-    { key: 'description', label: 'Purchase', width: 320 },
-    { key: 'value', label: 'Invoice value', width: 175, align: 'right', mono: true, render: (t) => money(t.value) },
-    {
-      key: 'paid', label: 'Paid', width: 165, align: 'right', mono: true,
-      render: (t) => (t.paid ? <span style={{ color: 'var(--success)' }}>{money(t.paid)}</span> : '—'),
-    },
-    {
-      key: 'balance', label: 'Balance owed', width: 175, align: 'right', mono: true,
-      render: (t) => <span style={{ color: 'var(--danger)' }}>{money(t.balance)}</span>,
-    },
-    { key: 'dueDate', label: 'Due date', width: 145 },
-  ]
+/** One debtor's account and invoices, newest first. */
+function DebtorDetail({ debtor, onClose, onNavigate }) {
+  const [openOnly, setOpenOnly] = useState(false)
+  const [page, setPage] = useState(0)
+  const customerId = debtor.customer?.id
+  const [fetcher] = useState(() => (q) => invoiceApi.getDebtor(customerId, q))
+  const { data, loading } = usePagedList(fetcher, { openOnly: openOnly || undefined, page, size: DETAIL_SIZE }, 'Could not load debtor')
+
+  const acct = data?.account || {}
+  const tx = data?.transactions || {}
+  const rows = tx.items || []
 
   return (
-    <Page wide>
-      <PageHeader
-        crumbs={crumbs}
-        title={debtor.name}
-        icon="file-warning"
-        description="Every transaction and purchase recorded against this debtor, with the balance still owed on each."
-        meta={
-          <>
-            <Badge tone={debtor.type === 'Authorised Dealer' ? 'brand' : 'info'}>{debtor.type}</Badge>
-            <Badge tone={ageing(debtor.oldestDays).tone}>{ageing(debtor.oldestDays).label}</Badge>
-            {overLimit && <Badge tone="danger">Over credit limit</Badge>}
-          </>
-        }
-        actions={
-          <>
-            <Button variant="ghost" iconLeft="arrow-left" onClick={onBack}>Back to debtors</Button>
-            <Button variant="secondary" iconLeft="printer">Print statement</Button>
-            <Button iconLeft="send">Send reminder</Button>
-          </>
-        }
-      />
-
-      <Panel title="Account" description="Position and contact details for this debtor.">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '0 32px' }}>
-          <div>
-            <MetaRow label="Code" value={debtor.code} mono />
-            <MetaRow label="Phone" value={debtor.phone} />
-            <MetaRow label="Home showroom" value={debtor.showroom} />
+    <Dialog
+      open
+      width={860}
+      title={`${debtor.customer?.name || 'Debtor'}${debtor.customer?.code ? ` · ${debtor.customer.code}` : ''}`}
+      description={`${CUSTOMER_TYPE_LABEL[debtor.customer?.type] || ''}${debtor.phone ? ` · ${debtor.phone}` : ''}${debtor.location?.name ? ` · ${debtor.location.name}` : ''}`}
+      onClose={onClose}
+      footer={<Button variant="secondary" onClick={onClose}>Close</Button>}
+    >
+      {!data ? (
+        <Loader label="Loading account…" />
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {data.warning && <Callout tone="warning" title="Credit warning">{data.warning}</Callout>}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 24px' }}>
+            <MetaRow label="Total invoiced" value={money(acct.totalInvoiced)} mono />
+            <MetaRow label="Total paid" value={money(acct.totalPaid)} mono />
+            <MetaRow label="Total credited" value={money(acct.totalCredited)} mono />
+            <MetaRow label="Outstanding" value={money(acct.outstanding)} mono />
+            <MetaRow label="Credit limit" value={acct.creditLimit ? money(acct.creditLimit) : 'None'} mono />
+            <MetaRow label="Over limit" value={acct.overLimit ? <Badge tone="danger">Yes</Badge> : <Badge tone="success">No</Badge>} />
+            <MetaRow label="Open invoices" value={fmt(acct.openInvoices)} />
+            <MetaRow label="Last payment" value={acct.lastPaymentAt ? fmtDateTime(acct.lastPaymentAt) : 'Never'} />
+            {debtor.correspondent?.name && <MetaRow label="Correspondent" value={debtor.correspondent.name} />}
           </div>
-          <div>
-            <MetaRow label="Correspondent" value={debtor.rep} />
-            <MetaRow label="Open invoices" value={debtor.invoices} mono />
-            <MetaRow label="Last payment" value={debtor.lastPayment} />
-          </div>
-          <div>
-            <MetaRow label="Total invoiced" value={money(invoiced)} mono />
-            <MetaRow label="Total paid" value={money(paid)} mono tone="positive" />
-            <MetaRow label="Outstanding" value={money(debtor.outstanding)} mono tone="negative" />
-          </div>
+          <Panel
+            title="Invoices"
+            description={`${fmt(tx.totalItems || 0)} in all · click one to open it`}
+            padding={0}
+            actions={
+              <Segmented
+                options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'Open only' }]}
+                value={openOnly ? 'open' : 'all'}
+                onChange={(v) => { setPage(0); setOpenOnly(v === 'open') }}
+                size="sm"
+              />
+            }
+          >
+            <ReportTable
+              columns={[
+                { key: 'invoice', label: 'Invoice', width: 100, mono: true, render: (r) => r.invoice?.number || '—' },
+                { key: 'date', label: 'Date', width: 110, render: (r) => (r.date ? fmtDate(r.date) : '—') },
+                { key: 'description', label: 'Description', width: 220 },
+                { key: 'value', label: 'Value', width: 120, align: 'right', mono: true, render: (r) => money(r.value) },
+                { key: 'paid', label: 'Paid', width: 120, align: 'right', mono: true, render: (r) => money(r.paid) },
+                { key: 'balance', label: 'Balance', width: 120, align: 'right', mono: true, render: (r) => money(r.balance) },
+                { key: 'dueDate', label: 'Due', width: 110, render: (r) => (r.dueDate ? fmtDate(r.dueDate) : '—') },
+                { key: 'status', label: 'Status', width: 110, render: (r) => <Badge tone={statusTone(r.status)}>{r.status || '—'}</Badge> },
+              ]}
+              rows={rows}
+              rowKey={(r, i) => r.invoice?.id || i}
+              onRowClick={(r) => openInvoice(onNavigate, r.invoice?.id)}
+              pagination={{ page, pageCount: tx.totalPages || 0, pageSize: DETAIL_SIZE, total: tx.totalItems || 0, onPage: (p) => !loading && setPage(p) }}
+              stickyHeader={false}
+              style={{ border: 'none', borderRadius: 0 }}
+            />
+          </Panel>
         </div>
-        {overLimit && (
-          <Callout tone="danger" icon="triangle-alert" title="Outstanding exceeds credit limit" style={{ marginTop: 14 }}>
-            {debtor.name} owes {money(debtor.outstanding)} against a credit limit of {money(debtor.creditLimit)}.
-            Further credit sales should be withheld until the balance is brought within limit.
-          </Callout>
-        )}
-      </Panel>
-
-      <Panel title="Transactions and purchases" padding={0}>
-        <ReportTable
-          columns={columns}
-          rows={debtor.transactions}
-          rowKey={(t) => t.ref}
-          totals={{ date: 'Total', value: money(invoiced), paid: money(paid), balance: money(debtor.outstanding) }}
-          stickyHeader={false}
-          style={{ border: 'none', borderRadius: 0 }}
-        />
-      </Panel>
-    </Page>
+      )}
+    </Dialog>
   )
 }
 
-export default function DebtorsList({ leaf, moduleLabel, parentLabel }) {
-  const [selected, setSelected] = useState(null)
-  const crumbs = [moduleLabel, parentLabel, leaf?.label].filter(Boolean)
+export default function DebtorsList({ leaf, moduleLabel, parentLabel, onNavigate }) {
+  const [search, setSearch] = useState('')
+  const [ageing, setAgeing] = useState('')
+  const [customerType, setCustomerType] = useState('')
+  const [showroom, setShowroom] = useState(null)
+  const [overLimitOnly, setOverLimitOnly] = useState(false)
+  const [page, setPage] = useState(0)
+  const [open, setOpen] = useState(null)
+  const q = useDebounced(search.trim())
 
-  if (selected) return <DebtorDetail debtor={selected} crumbs={crumbs} onBack={() => setSelected(null)} />
-
-  const rows = debtors.map((d) => ({ ...d, ...ageing(d.oldestDays), overLimit: d.outstanding > d.creditLimit }))
-  const total = rows.reduce((n, d) => n + d.outstanding, 0)
-  const overdue = rows.filter((d) => d.oldestDays > 30)
-  const overLimit = rows.filter((d) => d.overLimit)
+  const { data, items, summary: s, loading } = usePagedList(
+    fetchDebtors,
+    { q, ageing, customerType, locationId: showroom?.id, overLimitOnly: overLimitOnly || undefined, page, size: PAGE_SIZE },
+    'Could not load debtors',
+  )
+  const reset = (fn) => (v) => { setPage(0); fn(v) }
 
   const columns = [
-    { key: 'code', label: 'Code', width: 110, mono: true },
-    { key: 'name', label: 'Debtor', width: 250 },
+    { key: 'customer', label: 'Customer', width: 220, render: (r) => `${r.customer?.name || '—'}${r.customer?.code ? ` · ${r.customer.code}` : ''}` },
+    { key: 'type', label: 'Type', width: 150, render: (r) => CUSTOMER_TYPE_LABEL[r.customer?.type] || '—' },
+    { key: 'phone', label: 'Phone', width: 140, mono: true, render: (r) => r.phone || '—' },
+    { key: 'location', label: 'Showroom', width: 160, render: (r) => r.location?.name || '—' },
+    { key: 'correspondent', label: 'Correspondent', width: 170, render: (r) => r.correspondent?.name || '—' },
+    { key: 'openInvoices', label: 'Open inv.', width: 90, align: 'right', mono: true, render: (r) => fmt(r.openInvoices) },
+    { key: 'outstanding', label: 'Outstanding', width: 140, align: 'right', mono: true, render: (r) => money(r.outstanding) },
     {
-      key: 'type', label: 'Type', width: 180,
-      render: (d) => <Badge tone={d.type === 'Authorised Dealer' ? 'brand' : 'info'}>{d.type}</Badge>,
+      key: 'creditLimit', label: 'Credit limit', width: 150, align: 'right', mono: true, render: (r) => (
+        <span style={{ color: r.overLimit ? 'var(--danger)' : undefined }}>{r.creditLimit ? money(r.creditLimit) : 'None'}{r.overLimit ? ' ▲' : ''}</span>
+      ),
     },
-    { key: 'showroom', label: 'Showroom', width: 185 },
-    { key: 'rep', label: 'Correspondent', width: 180 },
-    { key: 'invoices', label: 'Open invoices', width: 145, align: 'right', mono: true, render: (d) => fmt(d.invoices) },
-    { key: 'outstanding', label: 'Amount owed', width: 175, align: 'right', mono: true, render: (d) => <span style={{ color: 'var(--danger)' }}>{money(d.outstanding)}</span> },
-    { key: 'creditLimit', label: 'Credit limit', width: 165, align: 'right', mono: true, render: (d) => money(d.creditLimit) },
-    {
-      key: 'label', label: 'Ageing', width: 155,
-      render: (d) => <Badge tone={d.tone}>{d.label}</Badge>,
-    },
-    { key: 'lastPayment', label: 'Last payment', width: 150 },
-    {
-      key: 'action', label: '', width: 130, sortable: false,
-      render: (d) => <Button size="sm" variant="secondary" iconLeft="eye" onClick={() => setSelected(d)}>Open</Button>,
-    },
+    { key: 'ageing', label: 'Oldest', width: 150, render: (r) => <Badge tone={AGEING_TONE[r.ageing] || 'neutral'}>{r.ageingLabel || `${r.oldestInvoiceDays} days`}</Badge> },
+    { key: 'lastPaymentAt', label: 'Last payment', width: 130, render: (r) => (r.lastPaymentAt ? fmtDate(r.lastPaymentAt) : 'Never') },
   ]
 
   return (
     <ReportShell
       wide
-      crumbs={[moduleLabel, parentLabel]}
+      crumbs={[moduleLabel, parentLabel].filter(Boolean)}
       title={leaf?.label || 'Debtors List'}
-      icon={leaf?.icon}
-      description="Every individual and organisation with money owed to the company. Open any debtor to see the full detail of their transactions and purchases."
-      filters={[
-        { key: 'showroom', label: 'Showroom', type: 'select', options: showrooms },
-        { key: 'type', label: 'Customer type', type: 'select', options: customerTypes },
-        { key: 'ageing', label: 'Ageing', type: 'select', options: [{ value: 'current', label: 'Within 30 days' }, { value: 'mid', label: '31–60 days' }, { value: 'old', label: 'Over 60 days' }] },
-        { key: 'from', label: 'Date from', type: 'date' },
-        { key: 'to', label: 'Date to', type: 'date' },
-      ]}
+      icon={leaf?.icon || 'file-warning'}
+      description="Every customer and dealer who still owes money on issued invoices. Click a debtor to see their account and invoices."
       stats={[
-        { label: 'Total owed', value: moneyShort(total), tone: 'negative', delta: `${rows.length} debtors` },
-        { label: 'Overdue past 30 days', value: moneyShort(overdue.reduce((n, d) => n + d.outstanding, 0)), tone: 'negative' },
-        { label: 'Over credit limit', value: String(overLimit.length), tone: overLimit.length ? 'negative' : undefined },
-        { label: 'Open invoices', value: fmt(rows.reduce((n, d) => n + d.invoices, 0)) },
+        { label: 'Debtors', value: fmt(s.debtors ?? 0) },
+        { label: 'Total outstanding', value: moneyShort(s.outstandingTotal), tone: s.outstandingTotal ? 'warning' : undefined },
+        { label: 'Over credit limit', value: fmt(s.overLimitCount ?? 0), tone: s.overLimitCount ? 'negative' : undefined },
       ]}
       columns={columns}
-      rows={rows}
-      onRowClick={(d) => setSelected(d)}
-      totals={{ code: 'Total', outstanding: money(total) }}
-      tableTitle="Outstanding balances"
+      rows={items.map((r) => ({ ...r, id: r.customer?.id }))}
+      tableTitle="Debtors"
+      onRowClick={setOpen}
+      pagination={{ page, pageCount: data?.totalPages || 0, pageSize: PAGE_SIZE, total: data?.totalItems || 0, onPage: setPage }}
+      tableActions={
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <Input label="Search" placeholder="Name, code or phone" value={search} onChange={(e) => { setPage(0); setSearch(e.target.value) }} />
+            <SearchableSelect
+              label="Showroom"
+              value={showroom}
+              onChange={reset(setShowroom)}
+              fetcher={searchShowrooms}
+              getOptionLabel={(l) => l.name || l.code}
+              getOptionValue={(l) => l.id}
+              placeholder="All showrooms"
+              width={190}
+            />
+            <Select label="Customer type" options={CUSTOMER_TYPES} value={customerType} onChange={(e) => { setPage(0); setCustomerType(val(e)) }} />
+          </div>
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <Segmented options={AGEING.map((a) => (a.value ? a : { ...a, label: 'Any age' }))} value={ageing} onChange={reset(setAgeing)} size="sm" />
+            <Segmented
+              options={[{ value: 'all', label: 'All debtors' }, { value: 'over', label: 'Over limit only' }]}
+              value={overLimitOnly ? 'over' : 'all'}
+              onChange={(v) => { setPage(0); setOverLimitOnly(v === 'over') }}
+              size="sm"
+            />
+          </div>
+        </div>
+      }
       emptyTitle="No debtors"
-      emptyDescription="Nothing is currently owed to the company."
-      footnote="Open a debtor to generate the detailed report of their transactions and purchases. Ageing is measured from the oldest unpaid invoice on the account."
+      emptyDescription="No customer owes money for these filters."
+      footnote="Ageing is taken from each debtor's oldest unpaid invoice. A customer with no credit limit is over limit as soon as they owe anything."
     >
-      {overLimit.length > 0 && (
-        <Callout tone="danger" icon="triangle-alert" title={`${overLimit.length} debtor${overLimit.length === 1 ? '' : 's'} over their credit limit`}>
-          {overLimit.map((d) => d.name).join(', ')} owe more than their approved limit. Credit sales to these
-          accounts should be withheld until the balance is brought back within limit.
-        </Callout>
-      )}
+      {loading && <Loader label="Loading debtors…" />}
+      {open && <DebtorDetail key={open.customer?.id} debtor={open} onClose={() => setOpen(null)} onNavigate={onNavigate} />}
     </ReportShell>
   )
 }

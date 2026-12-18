@@ -10,39 +10,36 @@ import { useStore } from '../store.jsx'
 import { fmtDate } from '../utils.js'
 import { BulkUploadDialog, EditRecordDialog } from './RegisterTools.jsx'
 import FactoryApi from '../../api/FactoryApi.ts'
-import { Dropdown } from '../Dropdown.jsx'
 import { MANUFACTURER_BULK_FIELDS, MANUFACTURER_BULK_HINT, validateManufacturerRow, importManufacturers } from '../manufacturerBulk.js'
 import Loader from '../../ds/components/core/Loader.jsx'
 import { ExportButton } from '../../ds/components/data/ExportButton.jsx'
 import { useTableExport } from '../useTableExport.js'
 import { validateEmail } from '../validators.js'
 
-// Edit dialog fields. The backend has no manufacturer update endpoint yet, so
-// edits are saved in this browser only (see the dialog title).
+// Newest first, by the server's createdAt.
+const newestFirst = (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+
+// Edit dialog fields, saved with PUT /factory/setup/manufacturers/{id}.
+// Status is not editable: the backend sets it.
 const FIELDS = [
   { key: 'name', label: 'Manufacturer name', placeholder: 'Dangote Sugar Refinery' },
   { key: 'country', label: 'Country', placeholder: 'Nigeria' },
   { key: 'produces', label: 'What they produce', placeholder: 'Refined sugar' },
   { key: 'contact', label: 'Contact person', placeholder: 'A. Bello' },
   { key: 'phone', label: 'Phone', placeholder: '+234 …' },
-  { key: 'email', label: 'Email', placeholder: 'sales@manufacturer.com' },
-  { key: 'status', label: 'Status' },
-]
-
-const STATUS_OPTIONS = [
-  { value: 'ACTIVE', label: 'Active' },
-  { value: 'PENDING', label: 'Pending' },
-  { value: 'SUSPENDED', label: 'Suspended' },
+  { key: 'email', label: 'Email', placeholder: 'sales@manufacturer.com', validate: (v) => (v ? validateEmail(v) : '') },
 ]
 
 const factoryApi = new FactoryApi()
+
+const sentenceCase = (v) => (v ? String(v).charAt(0).toUpperCase() + String(v).slice(1).toLowerCase() : 'Active')
 
 /**
  * Manufacturer register. A delivery records who supplied the material and who
  * made it — the two are often different, and traceability needs both.
  */
 export default function Manufacturers({ leaf, moduleLabel, parentLabel }) {
-  const { manufacturers, addManufacturer, updateManufacturer, removeManufacturer, showToast,overrideManufacturers } = useStore()
+  const { manufacturers, addManufacturer, updateManufacturer, showToast, overrideManufacturers } = useStore()
   const [bulkOpen, setBulkOpen] = useState(false)
   const [editing, setEditing] = useState(null)
 
@@ -52,7 +49,6 @@ export default function Manufacturers({ leaf, moduleLabel, parentLabel }) {
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
   const [produces, setProduces] = useState('')
-  const [status, setStatus] = useState('ACTIVE')
   const [loading, setLoading] = useState(false)
   // const [err, setErr] = useState('')
 const [errors, setErrors] = useState({})
@@ -73,7 +69,6 @@ const submit = async () => {
   if (!cleanPhone) newErrors.phone = 'Phone is required'
   const emailErr = validateEmail(cleanEmail)
   if (emailErr) newErrors.email = emailErr
-  if (!status) newErrors.status = 'Status is required'
 
   // Stop submission if there are validation errors
   if (Object.keys(newErrors).length > 0) {
@@ -95,24 +90,14 @@ const submit = async () => {
     const res = await factoryApi.createManufacturer({
       name: cleanName,
       country: cleanCountry,
+      contactPerson: contact.trim() || null,
       contactEmail: cleanEmail,
       phone: cleanPhone,
       produces: cleanProduces,
-      status,
     })
 
-    addManufacturer({
-      // The server's id and generated code, so the row matches the list on refresh.
-      id: res.data?.id,
-      code: res.data?.manufacturerCode,
-      name: cleanName,
-      country: cleanCountry,
-      contact,
-      phone: cleanPhone,
-      email: cleanEmail,
-      produces: cleanProduces,
-      status,
-    })
+    // The server's id, generated code and createdAt, so the row matches the list on refresh.
+    addManufacturer(factoryApi.toStoreManufacturer(res.data))
 
     showToast(
       `Manufacturer registered — ${cleanName}`,
@@ -126,7 +111,6 @@ const submit = async () => {
     setPhone('')
     setEmail('')
     setProduces('')
-    setStatus('ACTIVE')
     setErrors({})
   } catch (e) {
     showToast(
@@ -154,9 +138,23 @@ const submit = async () => {
       return () => { cancelled = true }
     }, [ overrideManufacturers])
 
-  const drop = (m) => {
-    removeManufacturer(m.id)
-    showToast(`Removed manufacturer — ${m.name}`)
+  const saveEdit = async (patch) => {
+    try {
+      const res = await factoryApi.updateManufacturer(editing.id, {
+        name: patch.name,
+        country: patch.country || null,
+        contactPerson: patch.contact || null,
+        contactEmail: patch.email || null,
+        phone: patch.phone || null,
+        produces: patch.produces || null,
+      })
+      updateManufacturer(editing.id, factoryApi.toStoreManufacturer(res.data))
+      showToast(`Manufacturer updated — ${patch.name}`)
+      return true
+    } catch (error) {
+      showToast('Manufacturer update failed', error.message, true)
+      return false
+    }
   }
 
  const importAll = (records) => importManufacturers(records, { factoryApi, addManufacturer, showToast })
@@ -170,25 +168,26 @@ const submit = async () => {
     { key: 'produces', label: 'Produces', width: 220 },
     { key: 'contact', label: 'Contact person', width: 170 },
     { key: 'phone', label: 'Phone', width: 160 },
+    { key: 'status', label: 'Status', width: 110, render: (r) => <Badge tone={r.status === 'Active' ? 'success' : 'neutral'}>{r.status}</Badge> },
     { key: 'created', label: 'Registered', width: 170 },
-    { key: 'actions', label: '', width: 190 },
+    { key: 'actions', label: '', width: 110 },
   ]
 
-  const rows = manufacturers.map((m) => ({
+  const rows = [...manufacturers].sort(newestFirst).map((m) => ({
     name: m.name,
     code: m.code || '—',
     country: m.country || '—',
     produces: m.produces || '—',
     contact: m.contact || '—',
     phone: m.phone || '—',
+    status: sentenceCase(m.status),
     created: m.createdAt ? fmtDate(new Date(m.createdAt).toISOString()) : '—',
     actions: (
       <div style={{ display: 'flex', gap: 6 }}>
         <Button variant="ghost" size="sm" iconLeft="pencil" onClick={() => setEditing(m)}>Edit</Button>
-        <Button variant="ghost" size="sm" iconLeft="trash-2" onClick={() => drop(m)}>Remove</Button>
       </div>
     ),
-  })).reverse()
+  }))
 
   const exportManufacturers = useTableExport({ columns, rows, title: 'Manufacturers', emptyHint: 'Register a manufacturer first.' })
 
@@ -217,7 +216,6 @@ const submit = async () => {
           <Input label="Contact person" hint="Optional" value={contact} onChange={(e) => setContact(e.target.value)} placeholder="e.g. A. Bello" error={errors.contact} />
           <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+234 …" error={errors.phone} />
           <Input label="Email"  value={email} onChange={(e) => setEmail(e.target.value)} placeholder="sales@manufacturer.com" error={errors.email} /> 
-          <Dropdown label="Status" value={status} onChange={setStatus} options={STATUS_OPTIONS} />
         </FieldSet>
         {loading ? (
           <Loader label="Registering manufacturer..." />
@@ -261,11 +259,10 @@ const submit = async () => {
         open={!!editing}
         onClose={() => setEditing(null)}
         entityLabel="manufacturer"
-        note="Changes are saved on this device only — the server does not accept manufacturer edits yet."
         fields={FIELDS}
         record={editing}
         existingNames={manufacturers.map((m) => m.name)}
-        onSave={(patch) => { updateManufacturer(editing.id, patch); showToast(`Manufacturer updated — ${patch.name}`) }}
+        onSave={saveEdit}
       />
     </Page>
   )

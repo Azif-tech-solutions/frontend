@@ -1764,7 +1764,7 @@ function CustomerDetail({ customer, crumbs, onBack, onEdit, onStatus, onHistory 
           />
           <MetaRow
             label="Temporary"
-            value={customer.isTemporary ? 'Yes' : 'No'}
+            value={(customer.temporary ?? customer.isTemporary) ? 'Yes' : 'No'}
           />
           <MetaRow
             label="Customer since"

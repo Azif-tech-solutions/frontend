@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { Badge } from '../../ds/components/core/Badge.jsx'
 import { Button } from '../../ds/components/core/Button.jsx'
 import { Input } from '../../ds/components/forms/Input.jsx'
+import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
+import { Segmented } from '../../ds/components/navigation/Segmented.jsx'
 import { DataTable } from '../../ds/components/data/DataTable.jsx'
 import { Page, Panel, FieldSet, Callout, EmptyState } from '../shells/Page.jsx'
 import { PageHeader } from '../shells/PageHeader.jsx'
@@ -15,15 +17,18 @@ import Loader from '../../ds/components/core/Loader.jsx'
 import { ExportButton } from '../../ds/components/data/ExportButton.jsx'
 import { useTableExport } from '../useTableExport.js'
 import { validateEmail } from '../validators.js'
+
+// Newest first, by the server's createdAt.
+const newestFirst = (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
 const factoryApi = new FactoryApi()
 
-// Edit dialog fields. The backend has no supplier update endpoint yet, so edits
-// are saved in this browser only (see the dialog title).
+// Edit dialog fields. Name, contact person, phone and email are saved on the
+// server (PUT /factory/setup/suppliers/{id}); address and supplies stay local.
 const FIELDS = [
   { key: 'name', label: 'Supplier name', placeholder: 'Ardova Commodities Ltd' },
   { key: 'contact', label: 'Contact person', placeholder: 'A. Bello' },
   { key: 'phone', label: 'Phone', placeholder: '+234 …' },
-  { key: 'email', label: 'Email', placeholder: 'sales@supplier.com' },
+  { key: 'email', label: 'Email', placeholder: 'sales@supplier.com', required: true, validate: (v) => validateEmail(v) },
   { key: 'address', label: 'Address', placeholder: 'Street, city, state' },
   { key: 'supplies', label: 'What they supply', placeholder: 'Refined sugar, preforms' },
 ]
@@ -33,7 +38,11 @@ const FIELDS = [
  * so one has to exist before a delivery can name who it came from.
  */
 export default function Suppliers({ leaf, moduleLabel }) {
-  const { suppliers, addSupplier, updateSupplier, removeSupplier, showToast, overrideSuppliers } = useStore()
+  const { suppliers, addSupplier, updateSupplier, showToast, overrideSuppliers } = useStore()
+  const [view, setView] = useState('Active')
+  const [statusTarget, setStatusTarget] = useState(null)
+  const [reason, setReason] = useState('')
+  const [statusBusy, setStatusBusy] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [editing, setEditing] = useState(null)
 
@@ -73,15 +82,15 @@ export default function Suppliers({ leaf, moduleLabel }) {
       // 1. Create it on the server
       const res = await factoryApi.createSupplier({
         companyName: name.trim(),
+        contactPerson: contact.trim() || null,
         contactEmail: email.trim(),
         phone: phone.trim(),
       })
 
       // 2. Save it in the store: server fields converted to the store's shape,
-      // plus the optional details the backend doesn't hold yet.
+      // plus address and supplies, which the backend doesn't hold.
       addSupplier({
         ...factoryApi.toStoreSupplier(res.data),
-        contact: contact.trim(),
         address: address.trim(),
         supplies: supplies.trim(),
       })
@@ -96,9 +105,41 @@ export default function Suppliers({ leaf, moduleLabel }) {
     }
   }
 
-  const drop = (s) => {
-    removeSupplier(s.id)
-    showToast(`Removed supplier — ${s.name}`)
+  // Archive / restore on the server. Archived suppliers drop out of the
+  // delivery pickers but keep their history.
+  const changeStatus = async () => {
+    const s = statusTarget
+    const archiving = s.status !== 'Archived'
+    setStatusBusy(true)
+    try {
+      const res = archiving
+        ? await factoryApi.archiveSupplier(s.id, reason.trim())
+        : await factoryApi.restoreSupplier(s.id, reason.trim())
+      updateSupplier(s.id, factoryApi.toStoreSupplier(res.data))
+      showToast(`${archiving ? 'Archived' : 'Restored'} supplier — ${s.name}`)
+      setStatusTarget(null); setReason('')
+    } catch (error) {
+      showToast(`Could not ${archiving ? 'archive' : 'restore'} supplier`, error.message, true)
+    } finally {
+      setStatusBusy(false)
+    }
+  }
+
+  const saveEdit = async (patch) => {
+    try {
+      const res = await factoryApi.updateSupplier(editing.id, {
+        companyName: patch.name,
+        contactPerson: patch.contact || null,
+        contactEmail: patch.email,
+        phone: patch.phone || null,
+      })
+      updateSupplier(editing.id, { ...factoryApi.toStoreSupplier(res.data), address: patch.address, supplies: patch.supplies })
+      showToast(`Supplier updated — ${patch.name}`)
+      return true
+    } catch (error) {
+      showToast('Supplier update failed', error.message, true)
+      return false
+    }
   }
 
   // const importAll = (records) => {
@@ -128,25 +169,31 @@ export default function Suppliers({ leaf, moduleLabel }) {
     { key: 'phone', label: 'Phone', width: 160 },
     { key: 'email', label: 'Email', width: 200 },
     { key: 'supplies', label: 'Supplies', width: 200 },
+    { key: 'status', label: 'Status', width: 110, render: (r) => <Badge tone={r.status === 'Archived' ? 'neutral' : 'success'}>{r.status}</Badge> },
     { key: 'created', label: 'Registered', width: 170 },
-    { key: 'actions', label: '', width: 190 },
+    { key: 'actions', label: '', width: 200 },
   ]
 
-  const rows = suppliers.map((s) => ({
+  const archivedCount = suppliers.filter((s) => s.status === 'Archived').length
+  const visible = suppliers.filter((s) => view === 'All' || (view === 'Archived' ? s.status === 'Archived' : s.status !== 'Archived'))
+  const rows = [...visible].sort(newestFirst).map((s) => ({
     name: s.name,
     code: s.code || '—',
     contact: s.contact || '—',
     phone: s.phone || '—',
     email: s.email || '—',
     supplies: s.supplies || '—',
+    status: s.status || 'Active',
     created: s.createdAt ? fmtDate(new Date(s.createdAt).toISOString()) : '—',
     actions: (
       <div style={{ display: 'flex', gap: 6 }}>
         <Button variant="ghost" size="sm" iconLeft="pencil" onClick={() => setEditing(s)}>Edit</Button>
-        <Button variant="ghost" size="sm" iconLeft="trash-2" onClick={() => drop(s)}>Remove</Button>
+        {s.status === 'Archived'
+          ? <Button variant="ghost" size="sm" iconLeft="rotate-ccw" onClick={() => { setReason(''); setStatusTarget(s) }}>Restore</Button>
+          : <Button variant="ghost" size="sm" iconLeft="archive" onClick={() => { setReason(''); setStatusTarget(s) }}>Archive</Button>}
       </div>
     ),
-  })).reverse()
+  }))
 
   const exportSuppliers = useTableExport({ columns, rows, title: 'Suppliers', emptyHint: 'Register a supplier first.' })
 
@@ -188,7 +235,12 @@ export default function Suppliers({ leaf, moduleLabel }) {
       <Panel
         title="Registered suppliers"
         padding={suppliers.length ? 0 : 20}
-        actions={<ExportButton onExport={exportSuppliers} disabled={!suppliers.length} />}
+        actions={
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Segmented size="sm" value={view} onChange={setView} options={[{ value: 'Active', label: 'Active' }, { value: 'Archived', label: `Archived (${archivedCount})` }, { value: 'All', label: 'All' }]} />
+            <ExportButton onExport={exportSuppliers} disabled={!rows.length} />
+          </div>
+        }
       >
         {suppliers.length === 0 ? (
           <EmptyState
@@ -227,12 +279,32 @@ export default function Suppliers({ leaf, moduleLabel }) {
         open={!!editing}
         onClose={() => setEditing(null)}
         entityLabel="supplier"
-        note="Changes are saved on this device only — the server does not accept supplier edits yet."
+        note="Name, contact person, phone and email are saved to the server. Address and supplies are kept on this device."
         fields={FIELDS}
         record={editing}
         existingNames={suppliers.map((s) => s.name)}
-        onSave={(patch) => { updateSupplier(editing.id, patch); showToast(`Supplier updated — ${patch.name}`) }}
+        onSave={saveEdit}
       />
+
+      <Dialog
+        open={!!statusTarget}
+        width={460}
+        title={statusTarget?.status === 'Archived' ? `Restore ${statusTarget?.name}?` : `Archive ${statusTarget?.name}?`}
+        description={statusTarget?.status === 'Archived'
+          ? 'It becomes selectable on raw material deliveries again.'
+          : 'It is hidden from new deliveries. Past deliveries and reports keep it.'}
+        onClose={() => !statusBusy && setStatusTarget(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setStatusTarget(null)} disabled={statusBusy}>Cancel</Button>
+            <Button iconLeft={statusTarget?.status === 'Archived' ? 'rotate-ccw' : 'archive'} onClick={changeStatus} disabled={statusBusy}>
+              {statusBusy ? 'Saving…' : statusTarget?.status === 'Archived' ? 'Restore' : 'Archive'}
+            </Button>
+          </>
+        }
+      >
+        <Input label="Reason" hint="Optional — kept on the audit trail" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. No longer trading with us" />
+      </Dialog>
     </Page>
   )
 }

@@ -800,4 +800,42 @@ async getTenderablePayable(params: GetTenderablePayableCreedntials) {
     });
     return data
   }
+
+  /** GET /account/wallet-fundings — dealer wallet and special-customer deposit fundings. */
+  async listWalletFundings(params: any) {
+    return this.request<any>("/wallet-fundings", { method: "GET", auth: true, query: params });
+  }
+
+  /**
+   * POST /account/wallet-fundings — fund a dealer's wallet (WALLET) or a special
+   * customer's deposit (DEPOSIT). Cash is credited at once; POS, transfer and
+   * cheque wait for approval on the POS/Fund Transfer Confirmation screen.
+   */
+  async createWalletFunding(body: {
+    customerId: string; balanceType: "WALLET" | "DEPOSIT"; channel: "CASH" | "POS" | "FUND_TRANSFER" | "CHEQUE";
+    amount: number; locationId?: string; cashAccountId?: string; receivingBankAccountId?: string;
+    terminalRef?: string; payerReference?: string;
+  }) {
+    return this.request<any>("/wallet-fundings", { method: "POST", auth: true, body });
+  }
+
+  /** GET /account/wallet-withdrawals — withdrawals with their audit status. */
+  async listWalletWithdrawals(params: any) {
+    return this.request<any>("/wallet-withdrawals", { method: "GET", auth: true, query: params });
+  }
+
+  /** PUT /account/wallet-withdrawals/{id}/audit-status — UNDER_REVIEW flags it, COMPLETED clears the flag. */
+  async setWithdrawalAuditStatus(id: string, auditStatus: "UNDER_REVIEW" | "COMPLETED") {
+    return this.request<any>(`/wallet-withdrawals/${id}/audit-status`, { method: "PUT", auth: true, body: { auditStatus } });
+  }
+
+  /** POST /account/wallet-withdrawals/{id}/reverse — put the money back on the balance. */
+  async reverseWalletWithdrawal(id: string, reason: string) {
+    return this.request<any>(`/wallet-withdrawals/${id}/reverse`, { method: "POST", auth: true, body: { reason } });
+  }
+
+  /** GET /account/expense-categories/lookup — picker options. */
+  async lookupExpenseCategories(q?: string) {
+    return this.request<any>("/expense-categories/lookup", { method: "GET", auth: true, query: { q: q || undefined } });
+  }
 }

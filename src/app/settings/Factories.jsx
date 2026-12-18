@@ -18,6 +18,9 @@ import { ExportButton } from '../../ds/components/data/ExportButton.jsx'
 import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
 import { useTableExport } from '../useTableExport.js'
 
+// Newest first, by the server's createdAt.
+const newestFirst = (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0)
+
 const factoryApi = new FactoryApi()
 
 const STATUS_OPTIONS = [
@@ -225,7 +228,7 @@ export default function Factories({ leaf, moduleLabel, onNavigate }) {
     { key: 'actions', label: '', width: 280 },
   ]
 
-  const rows = factories.map((f) => {
+  const rows = [...factories].sort(newestFirst).map((f) => {
     const u = usage(f.id)
     return {
       name: (

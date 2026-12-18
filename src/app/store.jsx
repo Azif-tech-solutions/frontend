@@ -75,7 +75,10 @@ export function StoreProvider({ children }) {
   // useEffect(() => {
   //   try { localStorage.setItem(KEY, JSON.stringify(data)) } catch { /* ignore */ }
   // }, [data])
+  // Set by logout so the reset state is not written straight back to storage.
+  const skipPersist = useRef(false)
   useEffect(() => {
+    if (skipPersist.current) { skipPersist.current = false; return }
     try {
       const prev = JSON.parse(localStorage.getItem(KEY) ?? '{}')
       localStorage.setItem(KEY, JSON.stringify({
@@ -110,7 +113,19 @@ export function StoreProvider({ children }) {
   const signIn = useCallback(({ email,userId,tenantId }) => {
     setData((d) => ({ ...d, loggedIn: true, user: { ...d.user, email: email.trim(), userId, tenantId } }))
   }, [])
-  const logout = useCallback(() => setData((d) => ({ ...d, loggedIn: false, activeFactory: null, activeShowroom: null })), [])
+  /**
+   * Sign out: wipe everything this browser holds for the app — tokens, the
+   * persisted store, any other local/session storage — and reset the in-memory
+   * state to empty, so the next person to sign in starts from nothing.
+   * (The backend has no logout endpoint; the tokens simply stop being sent.)
+   */
+  const logout = useCallback(() => {
+    skipPersist.current = true
+    try { localStorage.clear() } catch { /* storage unavailable */ }
+    try { sessionStorage.clear() } catch { /* storage unavailable */ }
+    seqRef.current = { ...REF_SEED }
+    setData(emptyState)
+  }, [])
 
   useEffect(() => {
     BaseApi.onSessionExpired = () => {
@@ -243,16 +258,17 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
       email: (info.email || '').trim(),
       address: (info.address || '').trim(),
       supplies: (info.supplies || '').trim(),
-      status: info.active === false ? 'Inactive' : 'Active',
-      createdAt: Date.now(),
+      status: info.status || (info.active === false ? 'Inactive' : 'Active'),
+      createdAt: info.createdAt || Date.now(),
     }
     setData((d) => ({ ...d, suppliers: [...d.suppliers, supplier] }))
     return supplier
   }, [])
 
    const overrideSuppliers = useCallback((suppliers) => {
-    // contact, address and supplies are kept locally — the backend has no fields for them yet.
-    setData((d) => ({ ...d, suppliers: mergeLocal(d.suppliers, suppliers, ['contact', 'address', 'supplies', 'createdAt']) }))
+    // address and supplies are kept locally — the backend has no fields for them.
+    // createdAt always comes from the server now, so it is never back-filled locally.
+    setData((d) => ({ ...d, suppliers: mergeLocal(d.suppliers, suppliers, ['contact', 'address', 'supplies']) }))
   }, [])
 
   const updateSupplier = useCallback((id, patch) => {
@@ -275,7 +291,7 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
       phone: (info.phone || '').trim(),
       email: (info.email || '').trim(),
       produces: (info.produces || '').trim(),
-      createdAt: Date.now(),
+      createdAt: info.createdAt || Date.now(),
     }
     setData((d) => ({ ...d, manufacturers: [...d.manufacturers, manufacturer] }))
     return manufacturer
@@ -290,8 +306,8 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
   }, [])
 
      const overrideManufacturers = useCallback((manufacturers) => {
-    // contact is kept locally — the backend has no field for it yet.
-    setData((d) => ({ ...d, manufacturers: mergeLocal(d.manufacturers, manufacturers, ['contact', 'createdAt']) }))
+    // createdAt comes from the server; contact falls back to one typed before the backend stored it.
+    setData((d) => ({ ...d, manufacturers: mergeLocal(d.manufacturers, manufacturers, ['contact']) }))
   }, [])
 
 
@@ -360,7 +376,7 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
     const info = typeof input === 'string' ? { name: input } : (input || {})
     const factory = {
       ...info,
-      createdAt: Date.now(),
+      createdAt: info.createdAt || Date.now(),
     }
     setData((d) => ({ ...d, factories: [...d.factories, factory] }))
     return factory
@@ -370,7 +386,7 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
     setData((d) => {
       // Inside a showroom the server returns no factories; keep the stored list.
       if (d.activeShowroom) return d
-      const merged = mergeLocal(d.factories, factories, ['createdAt'])
+      const merged = mergeLocal(d.factories, factories, [])
       if (!d.activeFactory) return { ...d, factories: merged }
       // Inside a factory the server only returns that factory; update it without
       // dropping the others, so the full list is still there after leaving.

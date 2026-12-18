@@ -8,6 +8,8 @@ import Loader from '../../ds/components/core/Loader.jsx'
 import { FormShell } from '../shells/FormShell.jsx'
 import { Panel, FieldSet, MetaRow, Callout } from '../shells/Page.jsx'
 import { useStore } from '../store.jsx'
+import { saveBlob } from '../download.js'
+import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
 import { fmt, money, fmtDate } from '../utils.js'
 import InvoiceApi from '../../api/InvoiceApi.js'
 import AccountApi from '../../api/AccountApi.js'
@@ -1044,11 +1046,15 @@ export default function InvoiceDetails({
   leaf,
   moduleLabel,
   parentLabel,
-  invoiceId,
+  invoiceId: invoiceIdProp,
+  routeParam,
   onNavigate,
   onBack,
 }) {
   const { showToast } = useStore()
+  // The id travels in the URL too (/view/invoicedetails/<id>), so a refresh or a
+  // shared link still opens the same invoice.
+  const invoiceId = invoiceIdProp || routeParam
   const crumbs = [moduleLabel, parentLabel, leaf?.label || 'Invoice Details'].filter(Boolean)
 
   const [invoice, setInvoice] = useState(null)
@@ -1057,6 +1063,9 @@ export default function InvoiceDetails({
   const [mode, setMode] = useState('view') // view | issue | edit | payment | delivery | credit | void
   const [reverseTarget, setReverseTarget] = useState(null)
   const [reversing, setReversing] = useState(false)
+  const [pdfBusy, setPdfBusy] = useState(false)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
 
   const load = useCallback(async () => {
     if (!invoiceId) return
@@ -1093,7 +1102,7 @@ export default function InvoiceDetails({
         id: 'customerproducthistory',
         view: 'customerproducthistory',
         label: 'Customer Payment History',
-        param: { customerId },
+        params: { customerId },
       })
     }
     window.history.back()
@@ -1105,8 +1114,35 @@ export default function InvoiceDetails({
       id: 'invoicedetails',
       view: 'invoicedetails',
       label: 'Invoice Details',
-      param: { invoiceId: id },
+      param: id,
+      params: { invoiceId: id },
     })
+  }
+
+  async function downloadPdf() {
+    setPdfBusy(true)
+    try {
+      const blob = await invoiceApi.fetchInvoicePdf(invoice.id)
+      saveBlob(blob, `${invoice.number || 'invoice-draft'}.pdf`, 'application/pdf')
+    } catch (e) {
+      showToast('Could not download PDF', e.message, true)
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+
+  async function discardDraft() {
+    setDiscarding(true)
+    try {
+      await invoiceApi.discardDraft(invoice.id)
+      showToast('Draft discarded', 'The draft invoice was deleted.')
+      setDiscardOpen(false)
+      window.history.back()
+    } catch (e) {
+      showToast('Could not discard draft', e.message, true)
+    } finally {
+      setDiscarding(false)
+    }
   }
 
   async function reversePayment(reason) {
@@ -1238,6 +1274,18 @@ export default function InvoiceDetails({
           onCancel={() => setReverseTarget(null)}
         />
       )}
+      <Dialog
+        open={discardOpen}
+        title="Discard this draft?"
+        description="The draft invoice is deleted. The sale or pro-forma it came from is not affected."
+        onClose={() => !discarding && setDiscardOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDiscardOpen(false)} disabled={discarding}>Keep draft</Button>
+            <Button onClick={discardDraft} disabled={discarding}>{discarding ? 'Discarding…' : 'Discard draft'}</Button>
+          </>
+        }
+      />
       <FormShell
         wide
         crumbs={crumbs}
@@ -1259,6 +1307,16 @@ export default function InvoiceDetails({
             {isDraft && (
               <Button iconLeft="file-text" onClick={() => setMode('issue')}>
                 Issue invoice
+              </Button>
+            )}
+            {isDraft && (
+              <Button variant="secondary" iconLeft="trash-2" onClick={() => setDiscardOpen(true)}>
+                Discard draft
+              </Button>
+            )}
+            {!isDraft && (
+              <Button variant="secondary" iconLeft="download" onClick={downloadPdf} disabled={pdfBusy}>
+                {pdfBusy ? 'Preparing…' : 'PDF'}
               </Button>
             )}
             {canPay && (

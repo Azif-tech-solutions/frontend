@@ -158,6 +158,7 @@ export const baseModules = [
       { id: 'a.petty.register', label: 'Petty Cash Register', icon: 'plus-circle', view: 'a.petty.register', ref: '5.3.15', description: 'Register petty cash accounts' },
 
       { id: 'a.creditpetty', label: 'Credit Petty Cash', icon: 'plus-circle', view: 'a.creditpetty', ref: '5.3.9', description: 'Top up a petty cash float' },
+      { id: 'a.wallets', label: 'Dealer Wallets', icon: 'wallet', view: 'a.wallets', description: 'Fund dealer wallets and special-customer deposits; wallet ledgers' },
       { id: 'a.posconfirm', label: 'POS/Fund Transfer Confirmation', icon: 'check-check', view: 'a.posconfirm', ref: '5.3.10', description: 'Confirm POS and transfer payments received' },
       { id: 'a.fundsawaiting', label: 'Funds Awaiting', icon: 'hourglass', view: 'a.fundsawaiting', ref: '5.3.11', description: 'Funds pending confirmation' },
       {
@@ -196,11 +197,23 @@ export const baseModules = [
       { id: 'p.fx', label: 'Exchange Rate', icon: 'arrow-right-left', view: 'p.fx', ref: '5.5.1', description: 'Maintain currency conversion rates' },
       { id: 'p.password', label: 'Change My Password', icon: 'key-round', view: 'p.password', ref: '5.5.2', description: 'Update your own account password' },
       { id: 'p.showroomreg', label: 'Showroom Register', icon: 'store', view: 'p.showroomreg', ref: '5.5.3', description: 'Register and configure showrooms' },
-      { id: 'p.commsguide', label: 'Comms. Guide', icon: 'book-open', view: 'p.commsguide', ref: '5.5.4', description: 'Define commission rules and rates' },
-      { id: 'p.commsalloc', label: 'Comms Allocator', icon: 'split', view: 'p.commsalloc', ref: '5.5.5', description: 'Assign commission to dealers and reps' },
+      {
+        // Everything to do with commission for correspondents (dealers and sales reps),
+        // in the order the work happens: who earns → at what rate → what has built up →
+        // the monthly run → payments → reports. Ids are unchanged so old links still work.
+        id: 'p.commission', label: 'Commission', icon: 'hand-coins', ref: '5.5.4',
+        children: [
+          { id: 'p.correspondent', label: 'Correspondents', icon: 'user-round-cog', view: 'p.correspondent', ref: '5.5.8', description: 'Register sales reps and assign them to customers' },
+          { id: 'p.commsguide', label: 'Comms. Guide (rates)', icon: 'book-open', view: 'p.commsguide', ref: '5.5.4', description: 'Commission rate per product, for dealers and correspondents' },
+          { id: 'p.commsaccrued', label: 'Accrued Commission', icon: 'hourglass', view: 'p.commsaccrued', ref: '5.5.4', description: 'Commission built up so far this month, before any run' },
+          { id: 'p.commsalloc', label: 'Comms Allocator (runs)', icon: 'split', view: 'p.commsalloc', ref: '5.5.5', description: 'Calculate, approve and pay monthly commission runs' },
+          { id: 'p.commspayments', label: 'Commission Payments', icon: 'banknote', view: 'p.commspayments', ref: '5.5.5', description: 'Every commission payment across runs; reverse same-day payments' },
+          { id: 'o.commsreport', label: 'Comms. Report', icon: 'chart-column', view: 'o.commsreport', ref: '5.7.12', description: 'Commission earned, paid and outstanding' },
+          { id: 'o.correspondents', label: 'Correspondents Report', icon: 'user-round-check', view: 'o.correspondents', ref: '5.7.13', description: 'Sales rep performance and activity' },
+        ],
+      },
       { id: 'p.errorhandler', label: 'Error Handler', icon: 'triangle-alert', view: 'p.errorhandler', ref: '5.5.6', description: 'Review and resolve system-flagged errors' },
       { id: 'p.recyclebin', label: 'Recycle Bin', icon: 'trash-2', view: 'p.recyclebin', ref: '5.5.7', description: 'Restore or permanently remove deleted records' },
-      { id: 'p.correspondent', label: 'Correspondent', icon: 'user-round-cog', view: 'p.correspondent', ref: '5.5.8', description: 'Manage sales representatives' },
       { id: 'p.vatcontrol', label: 'VAT Control', icon: 'percent', view: 'p.vatcontrol', ref: '5.5.9', description: 'Configure VAT rates and applicability' },
     ],
   },
@@ -262,8 +275,6 @@ export const baseModules = [
       { id: 'o.cashtransfer', label: 'Cash Transfer History', icon: 'arrow-left-right', view: 'o.cashtransfer', ref: '5.7.9', description: 'Cash moved between locations and accounts' },
       { id: 'o.pricelist', label: 'Price List', icon: 'tag', view: 'o.pricelist', ref: '5.7.10', description: 'Maintain selling prices per product' },
       { id: 'o.discount', label: 'Instant Discount', icon: 'badge-percent', view: 'o.discount', ref: '5.7.11', description: 'Apply and govern point-of-sale discounts' },
-      { id: 'o.commsreport', label: 'Comms. Report', icon: 'chart-column', view: 'o.commsreport', ref: '5.7.12', description: 'Commission earned and paid' },
-      { id: 'o.correspondents', label: 'Correspondents Report', icon: 'user-round-check', view: 'o.correspondents', ref: '5.7.13', description: 'Sales rep performance and activity' },
       { id: 'o.dealersupdate', label: 'Dealers Update', icon: 'user-round-cog', view: 'o.dealersupdate', ref: '5.7.14', description: 'Amend dealer records and terms' },
       { id: 'o.returns', label: 'Return Reports', icon: 'undo-2', view: 'o.returns', ref: '5.7.15', description: 'All returns across showrooms' },
       { id: 'o.outsource', label: 'Out-Source Stock Report', icon: 'external-link', view: 'o.outsource', ref: '5.7.16', description: 'Position and movement of outsourced stock' },

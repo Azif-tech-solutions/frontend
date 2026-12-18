@@ -39,10 +39,13 @@ export interface ListFactoryResponse{
 
 export interface CreateSupplierCredentials {
   id?:string;
-  supplierCode:string;
+  supplierCode?:string;
   companyName:string;
+  contactPerson?:string|null;
   contactEmail:string;
   phone:string;
+  status?:string;
+  createdAt?:string;
   // email:string;
   // supplies:string;
 }
@@ -57,9 +60,10 @@ export interface ListSupplierResponse{
 
 export interface CreateManufacturerCredentials {
   id?:string;
-  manufacturerCode:string;
+  manufacturerCode?:string;
   name:string;
   country:string;
+  contactPerson?:string|null;
   contactEmail:string;
   phone:string;
   produces:string;

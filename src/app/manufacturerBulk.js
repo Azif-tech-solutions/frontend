@@ -8,9 +8,7 @@ import { bulkImport } from './bulkImport.js'
 /**
  * Columns, in the order they are pasted or appear in the CSV.
  * The first column (name) is the unique key, same as every other register.
- * Only the four fields the backend accepts today are included. Contact person,
- * address and "what they supply" aren't stored by the backend, so they are
- * left out here (they can still be added one at a time on the form).
+ * Status is set by the backend, so there is no status column.
  */
 export const MANUFACTURER_BULK_FIELDS = [
   { key: 'name', label: 'Manufacturer name', placeholder: 'Ardova Commodities Ltd' },
@@ -18,7 +16,7 @@ export const MANUFACTURER_BULK_FIELDS = [
   { key: 'phone', label: 'Phone', placeholder: '+234 800 000 0000' },
   { key: 'country', label: 'Country', placeholder: 'Nigeria' },
   { key: 'produces', label: 'What they produce', placeholder: 'Sugar/Sugar Refinery/Other' },//seperate by commas GPT
-  { key: 'status', label: 'Status', placeholder: 'Active' },
+  { key: 'contact', label: 'Contact person', placeholder: 'A. Bello' },
 ]
 
 export const MANUFACTURER_BULK_HINT = 'Name, email and phone are required. Manufacturer codes are generated automatically.'
@@ -37,11 +35,11 @@ export function validateManufacturerRow(r) {
 export function toManufacturerPayload(r) {
   return {
     name: r.name,
-    country: r.country,
+    country: r.country || null,
+    contactPerson: r.contact || null,
     contactEmail: r.email,
     phone: r.phone,
-    produces: r.produces.split("/").join(","),
-    status: r.status,
+    produces: (r.produces || '').split("/").join(",") || null,
   };
 }
 

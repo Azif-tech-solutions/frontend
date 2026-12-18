@@ -8,7 +8,7 @@ import { CreateAllocationRunCredentials, CreateAllocationRunResponse } from "./t
 import { CreateAllocationRunPaymentCredentials, CreateAllocationRunPaymentResponse } from "./types/CommunicationTypes";
 import { ListAllocationRunPaymentsCredentials, ListAllocationRunPaymentsResponse,PayAll_AllocationRunPaymentCredentials,PayAll_AllocationRunPaymentResponse } from "./types/CommunicationTypes";
 import { GetCorrespondentsReportResponse } from "./types/CommunicationTypes";
-import { GetCommissionsReportCredentials, GetCommissionsReportResponse } from "./types/CommunicationTypes";
+import { GetCommissionsReportCredentials, GetCommissionsReportResponse, GetAccruedReportCredentials, GetAccruedReportResponse } from "./types/CommunicationTypes";
 export default class CommunicationApi extends BaseApi {
   constructor() {
     // Sets the route to <backend>/v1/communication; everything else uses the defaults.
@@ -29,7 +29,7 @@ export default class CommunicationApi extends BaseApi {
     return data;
   }
 
-  async editRate(id: string, rate: EditRateCredentials) {
+  async editRate(id: string, rate: Partial<EditRateCredentials>) {
     //edit a future dated rate
     const data = await this.request<EditRateResponse>(`/rates/${id}`, {
       method: "PUT",
@@ -198,4 +198,13 @@ async getCorrespondentsReports( credentials: GetCorrespondentsReportsCredentials
     });
     return data;
   }
-}   
+
+  /** GET /communication/reports/accrued — live commission for a month, before any run, per beneficiary and product. */
+  async getAccruedReport(credentials: GetAccruedReportCredentials) {
+    return this.request<GetAccruedReportResponse>("/reports/accrued", {
+      method: "GET",
+      auth: true,
+      query: credentials,
+    });
+  }
+}

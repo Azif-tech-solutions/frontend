@@ -1,7 +1,7 @@
 {
  "info": {
   "name": "ZifIQ Backend API",
-  "description": "Test collection for the ZifIQ Kotlin/Spring Boot backend: every module with real persistence and business logic (Auth, Tenants & Members, OTP, VAT Control, Settings, Factory, Inventory, NRS Reference Data, Customers, Documents & Files, Showroom, Finance & Accounting, Electronic Invoicing, Sales & POS, Audit & Compliance, Barcode & QR, and the implemented Dashboard preferences/catalog slice). Modules still returning mock data (AI, Process Guide) are left out until they are built. Run the folders top to bottom, 01 through 22: each request's Tests script captures IDs and tokens into collection variables that later requests reuse, so the whole collection runs end to end in the Collection Runner or Newman with no manual edits. See docs/ in the backend repo for the design each module implements.",
+  "description": "Test collection for the ZifIQ Kotlin/Spring Boot backend: every module with real persistence and business logic (Auth, Tenants & Members, OTP, VAT Control, Settings, Factory, Inventory, NRS Reference Data, Customers, Documents & Files, Showroom, Finance & Accounting, Electronic Invoicing, Sales & POS, Audit & Compliance, Barcode & QR, and the implemented Dashboard preferences/catalog slice). Modules still returning mock data (AI, Process Guide) are left out until they are built. Run the folders top to bottom, 01 through 24: each request's Tests script captures IDs and tokens into collection variables that later requests reuse, so the whole collection runs end to end in the Collection Runner or Newman with no manual edits. See docs/ in the backend repo for the design each module implements.",
   "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
  },
  "auth": {
@@ -498,6 +498,41 @@
   },
   {
    "key": "taskId",
+   "value": "",
+   "type": "string"
+  },
+  {
+   "key": "stockItemId",
+   "value": "",
+   "type": "string"
+  },
+  {
+   "key": "commissionRunId",
+   "value": "",
+   "type": "string"
+  },
+  {
+   "key": "commissionRateId",
+   "value": "",
+   "type": "string"
+  },
+  {
+   "key": "commissionPaymentId",
+   "value": "",
+   "type": "string"
+  },
+  {
+   "key": "bankAccountId",
+   "value": "",
+   "type": "string"
+  },
+  {
+   "key": "cashAccountId",
+   "value": "",
+   "type": "string"
+  },
+  {
+   "key": "locationId",
    "value": "",
    "type": "string"
   }
@@ -6590,7 +6625,7 @@
       },
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"supplierCode\": null,\n  \"companyName\": \"Beta Chemical Supplies\",\n  \"contactEmail\": \"sales@betachem.com\",\n  \"phone\": \"+234-800-200-0002\"\n}",
+       "raw": "{\n  \"supplierCode\": null,\n  \"companyName\": \"Beta Chemical Supplies\",\n  \"contactPerson\": \"Ada Obi\",\n  \"contactEmail\": \"sales@betachem.com\",\n  \"phone\": \"+234-800-200-0002\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -6766,6 +6801,179 @@
      ]
     },
     {
+     "name": "Update Supplier",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{baseUrl}}/api/v1/factory/setup/suppliers/{{supplierId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "api",
+        "v1",
+        "factory",
+        "setup",
+        "suppliers",
+        "{{supplierId}}"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"companyName\": \"Beta Chemical Supplies (updated)\",\n  \"contactPerson\": \"Ada Obi\",\n  \"contactEmail\": \"sales@betachem.com\",\n  \"phone\": \"+234-800-200-0002\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{accessToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+        ]
+       }
+      }
+     ],
+     "response": []
+    },
+    {
+     "name": "Archive Supplier",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{baseUrl}}/api/v1/factory/setup/suppliers/{{supplierId}}/archive",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "api",
+        "v1",
+        "factory",
+        "setup",
+        "suppliers",
+        "{{supplierId}}",
+        "archive"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"No longer trading\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{accessToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+        ]
+       }
+      }
+     ],
+     "response": []
+    },
+    {
+     "name": "Restore Supplier",
+     "request": {
+      "method": "POST",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{baseUrl}}/api/v1/factory/setup/suppliers/{{supplierId}}/restore",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "api",
+        "v1",
+        "factory",
+        "setup",
+        "suppliers",
+        "{{supplierId}}",
+        "restore"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"reason\": \"Resumed supply\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{accessToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+        ]
+       }
+      }
+     ],
+     "response": []
+    },
+    {
      "name": "Register Manufacturer",
      "request": {
       "method": "POST",
@@ -6790,7 +6998,7 @@
       },
       "body": {
        "mode": "raw",
-       "raw": "{\n  \"manufacturerCode\": null,\n  \"name\": \"Gamma Manufacturing Co\",\n  \"country\": \"Nigeria\",\n  \"contactEmail\": \"info@gammamfg.com\",\n  \"phone\": \"+234-800-300-0003\",\n  \"produces\": \"Emulsifiers, preservatives\"\n}",
+       "raw": "{\n  \"manufacturerCode\": null,\n  \"name\": \"Gamma Manufacturing Co\",\n  \"country\": \"Nigeria\",\n  \"contactPerson\": \"Chidi Eze\",\n  \"contactEmail\": \"info@gammamfg.com\",\n  \"phone\": \"+234-800-300-0003\",\n  \"produces\": \"Emulsifiers, preservatives\"\n}",
        "options": {
         "raw": {
          "language": "json"
@@ -6964,6 +7172,63 @@
        "body": "{\n  \"data\": [\n    {\n      \"id\": \"{{manufacturerId}}\",\n      \"manufacturerCode\": \"MFR-1\",\n      \"name\": \"Gamma Manufacturing Co\",\n      \"country\": \"Nigeria\",\n      \"contactEmail\": \"info@gammamfg.com\",\n      \"phone\": \"+234-800-300-0003\",\n      \"produces\": \"Emulsifiers, preservatives\",\n      \"status\": \"ACTIVE\"\n    }\n  ]\n}"
       }
      ]
+    },
+    {
+     "name": "Update Manufacturer",
+     "request": {
+      "method": "PUT",
+      "header": [
+       {
+        "key": "Content-Type",
+        "value": "application/json"
+       }
+      ],
+      "url": {
+       "raw": "{{baseUrl}}/api/v1/factory/setup/manufacturers/{{manufacturerId}}",
+       "host": [
+        "{{baseUrl}}"
+       ],
+       "path": [
+        "api",
+        "v1",
+        "factory",
+        "setup",
+        "manufacturers",
+        "{{manufacturerId}}"
+       ]
+      },
+      "body": {
+       "mode": "raw",
+       "raw": "{\n  \"name\": \"Gamma Manufacturing Co\",\n  \"country\": \"Nigeria\",\n  \"contactPerson\": \"Chidi Eze\",\n  \"contactEmail\": \"info@gammamfg.com\",\n  \"phone\": \"+234-800-300-0003\",\n  \"produces\": \"Emulsifiers, preservatives\"\n}",
+       "options": {
+        "raw": {
+         "language": "json"
+        }
+       }
+      },
+      "auth": {
+       "type": "bearer",
+       "bearer": [
+        {
+         "key": "token",
+         "value": "{{accessToken}}",
+         "type": "string"
+        }
+       ]
+      }
+     },
+     "event": [
+      {
+       "listen": "test",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+        ]
+       }
+      }
+     ],
+     "response": []
     }
    ]
   },
@@ -50308,11 +50573,26 @@
      },
      "event": [
       {
+       "listen": "prerequest",
+       "script": {
+        "type": "text/javascript",
+        "exec": [
+         "if (!pm.collectionVariables.get('actionRunId') && pm.execution && pm.execution.skipRequest) {",
+         "    pm.execution.skipRequest();",
+         "}"
+        ]
+       }
+      },
+      {
        "listen": "test",
        "script": {
         "type": "text/javascript",
         "exec": [
-         "pm.test('status in [200, 404, 409]', () => { pm.expect([200, 404, 409]).to.include(pm.response.code); });"
+         "if (!pm.collectionVariables.get('actionRunId')) {",
+         "    pm.test('skipped: no failed webhook action to retry in this run', () => pm.expect(true).to.be.true);",
+         "} else {",
+         "    pm.test('status in [200, 404, 409]', () => { pm.expect([200, 404, 409]).to.include(pm.response.code); });",
+         "}"
         ]
        }
       }
@@ -50726,6 +51006,1082 @@
     }
    ],
    "description": "Workflow & Automation module (docs/15): event catalog, rules, outbound/inbound webhooks, the public inbound receiver, the execution log, and tasks. Requests chain via collection variables (webhookEndpointId, workflowRuleId, inboundEndpointId/Token, executionId, actionRunId, taskId). Run top-to-bottom after authenticating in '01 - Auth'.\n\nNote: the example rule triggers on 'workflow.task.overdue' because today only the workflow.* event types carry catalog descriptors. Cross-module triggers (e.g. account.receipt.recorded) become selectable once each module contributes its event-catalog descriptors (a staged platform follow-up)."
+  },
+  {
+   "name": "24 - Commission & Payouts",
+   "description": "Commission module (docs/12): the Comms Guide (rates), monthly allocation runs, payouts, and reports — including the new live Accrued preview (GET /reports/accrued) and open-period runs (allowOpenPeriod on Create Run, gated by the communication.allowOpenPeriodRuns tenant setting).",
+   "item": [
+    {
+     "name": "Comms Guide (Rates)",
+     "item": [
+      {
+       "name": "List Rates (Comms Guide)",
+       "request": {
+        "method": "GET",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/rates?beneficiaryType=DEALER&includeUnrated=true",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "rates"
+         ],
+         "query": [
+          {
+           "key": "beneficiaryType",
+           "value": "DEALER"
+          },
+          {
+           "key": "includeUnrated",
+           "value": "true"
+          }
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Rate History (one product)",
+       "request": {
+        "method": "GET",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/rates/{{stockItemId}}/history?beneficiaryType=DEALER",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "rates",
+          "{{stockItemId}}",
+          "history"
+         ],
+         "query": [
+          {
+           "key": "beneficiaryType",
+           "value": "DEALER"
+          }
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Set Rate",
+       "request": {
+        "method": "POST",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/rates",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "rates"
+         ]
+        },
+        "body": {
+         "mode": "raw",
+         "raw": "{\n  \"stockItemId\": \"{{stockItemId}}\",\n  \"beneficiaryType\": \"DEALER\",\n  \"rateType\": \"PER_UNIT\",\n  \"rate\": 45,\n  \"referencePrice\": null,\n  \"effectiveFrom\": \"2026-12-20\",\n  \"status\": \"ACTIVE\",\n  \"note\": \"Standard dealer rate\"\n}",
+         "options": {
+          "raw": {
+           "language": "json"
+          }
+         }
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "if (pm.response.code >= 200 && pm.response.code < 300) {",
+           "    const json = pm.response.json();",
+           "    pm.collectionVariables.set('commissionRateId', json.data.id);",
+           "}",
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Bulk Set Rates",
+       "request": {
+        "method": "POST",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/rates/bulk",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "rates",
+          "bulk"
+         ]
+        },
+        "body": {
+         "mode": "raw",
+         "raw": "{\n  \"beneficiaryType\": \"DEALER\",\n  \"effectiveFrom\": \"2026-12-20\",\n  \"rows\": [\n    {\n      \"stockItemId\": \"{{stockItemId}}\",\n      \"rateType\": \"PER_UNIT\",\n      \"rate\": 45,\n      \"status\": \"ACTIVE\"\n    }\n  ]\n}",
+         "options": {
+          "raw": {
+           "language": "json"
+          }
+         }
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Update Rate (future-dated)",
+       "request": {
+        "method": "PUT",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/rates/{{commissionRateId}}",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "rates",
+          "{{commissionRateId}}"
+         ]
+        },
+        "body": {
+         "mode": "raw",
+         "raw": "{\n  \"rate\": 50,\n  \"status\": \"ACTIVE\",\n  \"note\": \"Rate bump\"\n}",
+         "options": {
+          "raw": {
+           "language": "json"
+          }
+         }
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Withdraw Rate (future-dated)",
+       "request": {
+        "method": "DELETE",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/rates/{{commissionRateId}}",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "rates",
+          "{{commissionRateId}}"
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      }
+     ]
+    },
+    {
+     "name": "Allocation Runs",
+     "item": [
+      {
+       "name": "Create Run",
+       "request": {
+        "method": "POST",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/runs",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "runs"
+         ]
+        },
+        "body": {
+         "mode": "raw",
+         "raw": "{\n  \"beneficiaryType\": \"DEALER\",\n  \"periodMonth\": \"2026-09\",\n  \"locationId\": null,\n  \"allowOpenPeriod\": false\n}",
+         "options": {
+          "raw": {
+           "language": "json"
+          }
+         }
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "if (pm.response.code >= 200 && pm.response.code < 300) {",
+           "    const json = pm.response.json();",
+           "    pm.collectionVariables.set('commissionRunId', json.data.id);",
+           "}",
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Recalculate Run (draft)",
+       "request": {
+        "method": "POST",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/runs/{{commissionRunId}}/recalculate",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "runs",
+          "{{commissionRunId}}",
+          "recalculate"
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Approve Run",
+       "request": {
+        "method": "POST",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/runs/{{commissionRunId}}/approve",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "runs",
+          "{{commissionRunId}}",
+          "approve"
+         ]
+        },
+        "body": {
+         "mode": "raw",
+         "raw": "{\n  \"expectedTotal\": null\n}",
+         "options": {
+          "raw": {
+           "language": "json"
+          }
+         }
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Cancel Run",
+       "request": {
+        "method": "POST",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/runs/{{commissionRunId}}/cancel",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "runs",
+          "{{commissionRunId}}",
+          "cancel"
+         ]
+        },
+        "body": {
+         "mode": "raw",
+         "raw": "{\n  \"reason\": \"Superseded by a corrected run\"\n}",
+         "options": {
+          "raw": {
+           "language": "json"
+          }
+         }
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "List Runs",
+       "request": {
+        "method": "GET",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/runs?beneficiaryType=DEALER",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "runs"
+         ],
+         "query": [
+          {
+           "key": "beneficiaryType",
+           "value": "DEALER"
+          }
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Run Detail",
+       "request": {
+        "method": "GET",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/runs/{{commissionRunId}}?view=beneficiary",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "runs",
+          "{{commissionRunId}}"
+         ],
+         "query": [
+          {
+           "key": "view",
+           "value": "beneficiary"
+          }
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      }
+     ]
+    },
+    {
+     "name": "Payments",
+     "item": [
+      {
+       "name": "Pay Commission",
+       "request": {
+        "method": "POST",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/payments",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "payments"
+         ]
+        },
+        "body": {
+         "mode": "raw",
+         "raw": "{\n  \"runId\": \"{{commissionRunId}}\",\n  \"beneficiaryId\": \"{{dealerId}}\",\n  \"amount\": 1000,\n  \"method\": \"WALLET\",\n  \"bankAccountId\": null,\n  \"cashAccountId\": null,\n  \"paidVia\": null,\n  \"note\": \"Commission payout\"\n}",
+         "options": {
+          "raw": {
+           "language": "json"
+          }
+         }
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "if (pm.response.code >= 200 && pm.response.code < 300) {",
+           "    const json = pm.response.json();",
+           "    pm.collectionVariables.set('commissionPaymentId', json.data.id);",
+           "}",
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Pay All (whole run)",
+       "request": {
+        "method": "POST",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/runs/{{commissionRunId}}/pay-all",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "runs",
+          "{{commissionRunId}}",
+          "pay-all"
+         ]
+        },
+        "body": {
+         "mode": "raw",
+         "raw": "{\n  \"method\": \"WALLET\",\n  \"bankAccountId\": null,\n  \"cashAccountId\": null\n}",
+         "options": {
+          "raw": {
+           "language": "json"
+          }
+         }
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Reverse Payment (same day)",
+       "request": {
+        "method": "POST",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/payments/{{commissionPaymentId}}/reverse",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "payments",
+          "{{commissionPaymentId}}",
+          "reverse"
+         ]
+        },
+        "body": {
+         "mode": "raw",
+         "raw": "{\n  \"reason\": \"Paid in error\"\n}",
+         "options": {
+          "raw": {
+           "language": "json"
+          }
+         }
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "List Payments",
+       "request": {
+        "method": "GET",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/payments?beneficiaryType=DEALER",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "payments"
+         ],
+         "query": [
+          {
+           "key": "beneficiaryType",
+           "value": "DEALER"
+          }
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      }
+     ]
+    },
+    {
+     "name": "Reports",
+     "item": [
+      {
+       "name": "Commissions Report (unpaid by beneficiary)",
+       "request": {
+        "method": "GET",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/reports/commissions?beneficiaryType=CORRESPONDENT",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "reports",
+          "commissions"
+         ],
+         "query": [
+          {
+           "key": "beneficiaryType",
+           "value": "CORRESPONDENT"
+          }
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Correspondents Report (rep activity)",
+       "request": {
+        "method": "GET",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/reports/correspondents?from=2026-01-01&to=2026-12-31&view=rep",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "reports",
+          "correspondents"
+         ],
+         "query": [
+          {
+           "key": "from",
+           "value": "2026-01-01"
+          },
+          {
+           "key": "to",
+           "value": "2026-12-31"
+          },
+          {
+           "key": "view",
+           "value": "rep"
+          }
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      },
+      {
+       "name": "Accrued Commission (preview, before any run)",
+       "request": {
+        "method": "GET",
+        "header": [
+         {
+          "key": "Content-Type",
+          "value": "application/json"
+         }
+        ],
+        "url": {
+         "raw": "{{baseUrl}}/api/v1/communication/reports/accrued?beneficiaryType=CORRESPONDENT&periodMonth=2026-09",
+         "host": [
+          "{{baseUrl}}"
+         ],
+         "path": [
+          "api",
+          "v1",
+          "communication",
+          "reports",
+          "accrued"
+         ],
+         "query": [
+          {
+           "key": "beneficiaryType",
+           "value": "CORRESPONDENT"
+          },
+          {
+           "key": "periodMonth",
+           "value": "2026-09"
+          }
+         ]
+        },
+        "auth": {
+         "type": "bearer",
+         "bearer": [
+          {
+           "key": "token",
+           "value": "{{accessToken}}",
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "event": [
+        {
+         "listen": "test",
+         "script": {
+          "type": "text/javascript",
+          "exec": [
+           "pm.test('response has data envelope', () => { const j = pm.response.json(); pm.expect(j).to.have.property('data'); });"
+          ]
+         }
+        }
+       ],
+       "response": []
+      }
+     ]
+    }
+   ]
   }
  ]
 }

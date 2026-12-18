@@ -236,7 +236,7 @@ private async send<T = unknown>(
     }
   }
 
-  private refreshTokens(): Promise<void> {
+  protected refreshTokens(): Promise<void> {
     BaseApi.refreshPromise ??= this.doRefresh().finally(() => {
       BaseApi.refreshPromise = null;
     });

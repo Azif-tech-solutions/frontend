@@ -44,7 +44,7 @@ const materialOptions = [
   ...items.map((p) => ({ value: p.id, label: p.name })),
   ...recipes.map((r) => ({ value: `rec:${r.id}`, label: `Recipe · ${r.name}` })),
 ]
-  const supplierOptions = suppliers.map((s) => ({ value: s.id, label: s.name }))
+  const supplierOptions = suppliers.filter((s) => s.status !== 'Archived').map((s) => ({ value: s.id, label: s.name }))
   const manufacturerOptions = manufacturers.map((m) => ({ value: m.id, label: m.name }))
 
   const columns = [

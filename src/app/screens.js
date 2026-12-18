@@ -72,6 +72,7 @@ import FundsAwaitingBranch from './account/FundsAwaitingBranch'
 import PettyCashPayment from './account/PettyCashPayment'
 import PendingPettyCash from './account/PendingPettyCash'
 import PettyCashRegisterScreen from './account/PettyCashRegisterScreen'
+import DealerWallets from './account/DealerWallets'
 // ── 5.4 Cashier ──
 import SalesReport from './cashier/SalesReport'
 import ProFormaInvoice from './cashier/ProFormaInvoice'
@@ -82,6 +83,8 @@ import ExchangeRate from './process/ExchangeRate'
 import ChangePassword from './process/ChangePassword'
 import ShowroomRegister from './process/ShowroomRegister'
 import CommsGuide from './process/CommsGuide'
+import AccruedCommission from './process/AccruedCommission'
+import CommsPayments from './process/CommsPayments'
 import CommsAllocator from './process/CommsAllocator'
 import ErrorHandler from './process/ErrorHandler'
 import RecycleBin from './process/RecycleBin'
@@ -232,6 +235,7 @@ export const screens = {
   'a.petty.payment': PettyCashPayment,
   'a.petty.pending': PendingPettyCash,
   'a.petty.register': PettyCashRegisterScreen,
+  'a.wallets': DealerWallets,
 
 
   // 5.4 Cashier
@@ -251,6 +255,8 @@ export const screens = {
   'p.showroomreg': ShowroomRegister,
   'p.commsguide': CommsGuide,
   'p.commsalloc': CommsAllocator,
+  'p.commsaccrued': AccruedCommission,
+  'p.commspayments': CommsPayments,
   'p.errorhandler': ErrorHandler,
   'p.recyclebin': RecycleBin,
   'p.correspondent': Correspondent,

@@ -1,7 +1,6 @@
 //Factory.ts
 
-import { getBaseUrl } from "./config.ts";
-import { BaseApi } from "./config.ts";
+import { BaseApi, ApiError } from "./config.ts";
 import { UpdateCompanyCredentials,FullUpdateCompanyResponseData,FullGetCompanyProfile } from "./types/SettingTypes.ts";
 import { FullOnboardingStatusResponse } from "./types/SettingTypes.ts";
 /** Settings-related endpoints. Only the endpoint-specific logic lives here. */
@@ -38,5 +37,40 @@ export default class SettingsApi extends BaseApi {
     });
     console.log("Data gotten from RetrieveCompanyProfile: ", data)
     return data
+  }
+
+  /** PUT /settings/company/logo — multipart part "file": PNG, JPEG, WebP, AVIF or SVG up to 1 MB. */
+  async uploadCompanyLogo(file: File) {
+    const send = async () => {
+      const { accessToken } = this.getTokens();
+      if (!accessToken) throw new ApiError(401, null, "You are not signed in", "NO_TOKEN");
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`${this.buildRoute()}/company/logo`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        body: form,
+      });
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : null;
+      if (!res.ok) {
+        throw new ApiError(res.status, data, data?.error?.message ?? `Upload failed with status ${res.status}`, data?.error?.code);
+      }
+      return data;
+    };
+    try {
+      return await send();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401 && this.getTokens().refreshToken) {
+        await this.refreshTokens();
+        return send();
+      }
+      throw err;
+    }
+  }
+
+  /** DELETE /settings/company/logo */
+  async removeCompanyLogo() {
+    return this.request<any>("company/logo", { method: "DELETE", auth: true });
   }
 }

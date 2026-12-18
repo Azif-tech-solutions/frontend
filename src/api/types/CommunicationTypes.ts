@@ -164,7 +164,9 @@ export interface ListAllocationRunsResponse {
 export interface CreateAllocationRunCredentials {
     beneficiaryType: "CORRESPONDENT" | "DEALER";//defaults to dealer    
    periodMonth:string;
-   locationId:string
+   locationId?:string|null;
+   /** Admin/testing: calculate before the month has closed. */
+   allowOpenPeriod?:boolean;
 }
 
 
@@ -402,4 +404,41 @@ export interface CommissionReportItem {
   paid: number;
   outstanding: number;
   status: string;
+}
+
+/** GET /communication/reports/accrued */
+export interface GetAccruedReportCredentials {
+  beneficiaryType?: "CORRESPONDENT" | "DEALER";
+  periodMonth?: string; // YYYY-MM
+  locationId?: string;
+}
+
+export interface AccruedLine {
+  itemCode: string;
+  product: string;
+  qtySold: number;
+  qtyReturned: number;
+  netQty: number;
+  salesValue: number;
+  rateType: string | null;
+  unitRate: number | null;
+  commission: number;
+  eligible: string;
+}
+
+export interface AccruedBeneficiary {
+  beneficiary: { id: string; code?: string; name: string; type?: string };
+  region: string | null;
+  commission: number;
+  lines: AccruedLine[];
+}
+
+export interface GetAccruedReportResponse {
+  data: {
+    periodMonth: string;
+    beneficiaryType: string;
+    periodClosed: boolean;
+    totalAccrued: number;
+    beneficiaries: AccruedBeneficiary[];
+  };
 }

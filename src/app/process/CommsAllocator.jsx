@@ -162,6 +162,7 @@ import { Select } from '../../ds/components/forms/Select.jsx'
 import { Segmented } from '../../ds/components/navigation/Segmented.jsx'
 import { Dialog } from '../../ds/components/feedback/Dialog.jsx'
 import Loader from '../../ds/components/core/Loader.jsx'
+import { Switch } from '../../ds/components/forms/Switch.jsx'
 import { ReportTable } from '../../ds/components/data/ReportTable.jsx'
 import { RegisterShell } from '../shells/RegisterShell.jsx'
 import { FormShell } from '../shells/FormShell.jsx'
@@ -289,6 +290,15 @@ const isSameDay = (iso) => {
   )
 }
 
+const RUN_STATUSES = [
+  { value: '', label: 'All statuses' },
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'PART_PAID', label: 'Part paid' },
+  { value: 'PAID', label: 'Paid' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+]
+
 const todayMonth = () => {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
@@ -302,7 +312,11 @@ function CreateRunForm({ crumbs, locations, onBack, onCreated }) {
   const [beneficiaryType, setBeneficiaryType] = useState('DEALER')
   const [periodMonth, setPeriodMonth] = useState(todayMonth())
   const [locationId, setLocationId] = useState('') // optional
+  const [allowOpenPeriod, setAllowOpenPeriod] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+
+  // A run is normally only allowed once the month has ended (PERIOD_NOT_CLOSED otherwise).
+  const periodOpen = periodMonth && periodMonth >= todayMonth()
 
   const missing = []
   if (!periodMonth) missing.push('Period')
@@ -316,6 +330,7 @@ function CreateRunForm({ crumbs, locations, onBack, onCreated }) {
       // treats an absent locationId as "all locations in scope".
       const body = { beneficiaryType, periodMonth }
       if (locationId) body.locationId = locationId
+      if (periodOpen && allowOpenPeriod) body.allowOpenPeriod = true
 
       const res = await communicationApi.calculateAllocationRun(body)
       const header = res?.data?.header
@@ -406,6 +421,20 @@ function CreateRunForm({ crumbs, locations, onBack, onCreated }) {
           >
             Leave blank to compute every factory and showroom in scope.
           </div>
+          {periodOpen && (
+            <Callout
+              tone={allowOpenPeriod ? 'warning' : 'info'}
+              icon="calendar-clock"
+              title={`${fmtPeriod(periodMonth)} has not closed yet`}
+              style={{ marginTop: 14 }}
+            >
+              <div style={{ marginBottom: 10 }}>
+                Runs are normally calculated after the month ends. To see what has built up so far without
+                creating a run, use <strong>Accrued Commission</strong>. Admins can still calculate an early run for testing.
+              </div>
+              <Switch label="Calculate before the period closes (admin / testing)" checked={allowOpenPeriod} onChange={setAllowOpenPeriod} />
+            </Callout>
+          )}
         </Panel>
       </FormShell>
     </>
@@ -1292,6 +1321,7 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
   const [totalItems, setTotalItems] = useState(0)
   const [loading, setLoading] = useState(false)
   const [beneficiaryType, setBeneficiaryType] = useState('DEALER')
+  const [runStatus, setRunStatus] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
 
   // Showrooms for the location dropdown (fetched once)
@@ -1318,6 +1348,7 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
     try {
       const res = await communicationApi.listAllocationRuns({
         beneficiaryType,
+        status: runStatus || undefined,
         page,
         size: PAGE_SIZE,
       })
@@ -1332,7 +1363,7 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
     }
     // refreshKey in deps: bumping it forces a re-fetch when returning from a mutation
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [beneficiaryType, page, showToast, refreshKey])
+  }, [beneficiaryType, runStatus, page, showToast, refreshKey])
 
   useEffect(() => {
     load()
@@ -1340,7 +1371,7 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
 
   useEffect(() => {
     setPage(0)
-  }, [beneficiaryType])
+  }, [beneficiaryType, runStatus])
 
   const backToList = useCallback(() => {
     setMode('list')
@@ -1446,12 +1477,20 @@ export default function CommsAllocator({ leaf, moduleLabel, parentLabel }) {
           onPage: setPage,
         }}
         filters={
-          <Select
-            options={BENEFICIARY_TYPES}
-            value={beneficiaryType}
-            onChange={(v) => setBeneficiaryType(val(v))}
-            style={{ width: 180 }}
-          />
+          <>
+            <Select
+              options={BENEFICIARY_TYPES}
+              value={beneficiaryType}
+              onChange={(v) => setBeneficiaryType(val(v))}
+              style={{ width: 180 }}
+            />
+            <Select
+              options={RUN_STATUSES}
+              value={runStatus}
+              onChange={(v) => setRunStatus(val(v))}
+              style={{ width: 170 }}
+            />
+          </>
         }
         stats={[
           { label: 'Runs', value: String(totalItems) },

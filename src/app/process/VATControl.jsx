@@ -175,7 +175,7 @@ function TenantVatCategoriesPanel({ showToast }) {
 
       const activeCodes = new Set(
         (tenantRes || [])
-          .filter((t) => t.isActive)
+          .filter((t) => (t.active ?? t.isActive))
           .map((t) => t.vatCategory?.code)
           .filter(Boolean)
       )
