@@ -118,6 +118,7 @@ export default function Suppliers({ leaf, moduleLabel }) {
       updateSupplier(s.id, factoryApi.toStoreSupplier(res.data))
       showToast(`${archiving ? 'Archived' : 'Restored'} supplier — ${s.name}`)
       setStatusTarget(null); setReason('')
+      refresh()
     } catch (error) {
       showToast(`Could not ${archiving ? 'archive' : 'restore'} supplier`, error.message, true)
     } finally {
@@ -135,6 +136,7 @@ export default function Suppliers({ leaf, moduleLabel }) {
       })
       updateSupplier(editing.id, { ...factoryApi.toStoreSupplier(res.data), address: patch.address, supplies: patch.supplies })
       showToast(`Supplier updated — ${patch.name}`)
+      refresh()
       return true
     } catch (error) {
       showToast('Supplier update failed', error.message, true)
@@ -149,6 +151,10 @@ export default function Suppliers({ leaf, moduleLabel }) {
  const importAll = (records) => importSuppliers(records, { factoryApi, addSupplier, showToast })
 
   // Load the supplier list from the server and replace what's in the store.
+  // reloadKey is bumped after every archive / restore / edit so the table always
+  // shows what the server holds, not just the local copy.
+  const [reloadKey, setReloadKey] = useState(0)
+  const refresh = () => setReloadKey((k) => k + 1)
   useEffect(() => {
     let cancelled = false
     factoryApi.listSuppliers()
@@ -160,7 +166,7 @@ export default function Suppliers({ leaf, moduleLabel }) {
       .catch(() => { /* request failed: keep whatever is already in the store */ })
 
     return () => { cancelled = true }
-  }, [overrideSuppliers])
+  }, [overrideSuppliers, reloadKey])
 
   const columns = [
     { key: 'name', label: 'Supplier', width: 220 },

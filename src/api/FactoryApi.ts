@@ -42,8 +42,8 @@ export default class FactoryApi extends BaseApi {
     contact: s.contactPerson ?? '',
     email: s.contactEmail,
     phone: s.phone,
-    // The server sends ACTIVE / ARCHIVED; the store keeps the friendlier form.
-    status: s.status === 'ARCHIVED' ? 'Archived' : 'Active',
+    // Archiving sets the server status to INACTIVE (ARCHIVED accepted too); restoring sets ACTIVE.
+    status: !s.status || String(s.status).toUpperCase() === 'ACTIVE' ? 'Active' : 'Archived',
     createdAt: s.createdAt ?? null,
     // address and supplies are not held by the backend; they stay local.
   }}

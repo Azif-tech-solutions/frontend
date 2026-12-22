@@ -14,6 +14,7 @@ import { Panel, FieldSet, MetaRow, Callout } from '../shells/Page.jsx'
 import { useStore } from '../store.jsx'
 import { fmtDate } from '../utils.js'
 import { validateEmail } from '../validators.js'
+import { saveBlob } from '../download.js'
 import TenantApi from '../../api/TenantApi.ts'
 import AuthApi from '../../api/AuthApi.ts'
 
@@ -23,7 +24,7 @@ const authApi = new AuthApi()
 const ROLE_TONE = { Administrator: 'danger', Management: 'brand', 'Accounts Personnel': 'info' }
 const ALL_LOCATIONS = '' // the select value meaning "no location scope"
 const SET_PASSWORD_NOTE =
-  'New members set their own password: on the sign-in page they choose “Forgot password?”, enter this email, and use the code they receive.'
+  'Give the member their login details (shown once or as a PDF / TXT slip). They sign in with the temporary password and must choose a new one straight away.'
 
 const STATUS_FILTER = [
   { value: 'ACTIVE', label: 'Active' },
@@ -90,8 +91,8 @@ function MemberForm({ crumbs, onBack, onDone }) {
         roleId,
         locationId: locationId || undefined, // left out = all locations
       })
-      showToast(`Member added — ${data?.displayName || name.trim()}`, SET_PASSWORD_NOTE)
-      onDone?.()
+      showToast(`Member added — ${data?.displayName || name.trim()}`, 'Now give them their login details.')
+      onDone?.(data)
     } catch (err) {
       showToast('Could not add member', err.message, true)
     } finally {
@@ -145,6 +146,118 @@ function MemberForm({ crumbs, onBack, onDone }) {
         </FieldSet>
       </Panel>
     </FormShell>
+  )
+}
+
+const CREDENTIAL_ERRORS = {
+  CREDENTIALS_NOT_MANAGED: 'This account is also used outside this organisation, so its password can’t be issued here. They should use “Forgot password?” on the sign-in page.',
+  SELF_MANAGEMENT_FORBIDDEN: 'You can’t issue login details for yourself. Use Change My Password instead.',
+  ROLE_EXCEEDS_GRANTOR_PERMISSIONS: 'This member holds permissions you don’t have, so you can’t issue their login details.',
+}
+const credentialError = (err) => CREDENTIAL_ERRORS[err?.code] || err?.message || 'Something went wrong'
+
+const SLIP_TYPES = { PDF: 'application/pdf', TXT: 'text/plain' }
+
+/**
+ * Issue a member's login details: a fresh temporary password, either shown here
+ * once (JSON) or downloaded as a PDF / TXT slip. Every issue or download replaces
+ * the previous password and signs the member out.
+ */
+function MemberCredentialsDialog({ member, justCreated, onClose }) {
+  const { showToast } = useStore()
+  const [creds, setCreds] = useState(null)
+  const [busy, setBusy] = useState(null) // 'SHOW' | 'PDF' | 'TXT'
+  const [error, setError] = useState('')
+  const [copied, setCopied] = useState(false)
+
+  const show = async () => {
+    setBusy('SHOW'); setError('')
+    try {
+      const { data } = await tenantApi.issueMemberCredentials(member.userId)
+      setCreds(data)
+    } catch (err) {
+      setError(credentialError(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const download = async (format) => {
+    setBusy(format); setError('')
+    try {
+      const blob = await tenantApi.downloadMemberCredentials(member.userId, format)
+      const safe = String(member.email || member.displayName || 'member').replace(/[^a-z0-9@._-]+/gi, '_')
+      saveBlob(blob, `login-details-${safe}.${format.toLowerCase()}`, SLIP_TYPES[format])
+      // The password on screen (if any) no longer works once a slip is downloaded.
+      setCreds(null)
+      showToast('Login details downloaded', `Give the ${format} slip to ${member.displayName}.`)
+    } catch (err) {
+      setError(credentialError(err))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(creds.temporaryPassword)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      showToast('Could not copy', 'Select the password and copy it by hand.', true)
+    }
+  }
+
+  const location = (l) => (l ? `${l.name}${l.type ? ` (${typeLabel(l.type)})` : ''}` : 'All locations')
+
+  return (
+    <Dialog
+      open
+      width={540}
+      title={justCreated ? `Member added — give ${member.displayName} their login details` : `Login details — ${member.displayName}`}
+      description={member.email}
+      onClose={busy ? undefined : onClose}
+      footer={
+        <>
+          <Button variant="secondary" iconLeft="file-text" onClick={() => download('TXT')} disabled={!!busy}>{busy === 'TXT' ? 'Downloading…' : 'Download TXT'}</Button>
+          <Button variant="secondary" iconLeft="download" onClick={() => download('PDF')} disabled={!!busy}>{busy === 'PDF' ? 'Downloading…' : 'Download PDF'}</Button>
+          {creds
+            ? <Button iconLeft="check" onClick={onClose} disabled={!!busy}>Done</Button>
+            : <Button iconLeft="eye" onClick={show} disabled={!!busy}>{busy === 'SHOW' ? 'Issuing…' : 'Show on screen'}</Button>}
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {error && <Callout tone="danger" title="Could not issue login details">{error}</Callout>}
+
+        {creds ? (
+          <>
+            <Callout tone="warning" title="Shown only once">
+              Copy this password or download the slip now — it can’t be shown again. Downloading a slip creates another new password and this one stops working.
+            </Callout>
+            <div>
+              <MetaRow label="Username" value={creds.username} mono />
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '7px 0', borderBottom: '1px solid var(--border-subtle)' }}>
+                <span style={{ minWidth: 150, font: 'var(--fw-medium) var(--text-sm)/1.4 var(--font-ui)', color: 'var(--text-muted)' }}>Temporary password</span>
+                <span style={{ flex: 1, textAlign: 'right', font: 'var(--fw-bold) var(--text-md, 15px)/1.4 var(--font-mono)', color: 'var(--text-strong)', userSelect: 'all' }}>{creds.temporaryPassword}</span>
+                <Button size="sm" variant="secondary" iconLeft={copied ? 'check' : 'copy'} onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
+              </div>
+              <MetaRow label="Organisation" value={creds.organisation || '—'} />
+              <MetaRow label="Role" value={creds.role?.name || '—'} />
+              <MetaRow label="Location" value={location(creds.location)} />
+              <MetaRow label="Issued" value={`${creds.issuedAt ? fmtDate(creds.issuedAt) : '—'}${creds.issuedBy?.name ? ` by ${creds.issuedBy.name}` : ''}`} />
+            </div>
+            <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>
+              {member.displayName} signs in with these details and must choose a new password straight away.
+            </div>
+          </>
+        ) : (
+          <Callout tone="info" title="What happens">
+            This creates a new temporary password and signs {member.displayName} out everywhere. They sign in with it and must choose their own password straight away. Show it on screen once, or download a PDF / TXT slip to hand over.
+          </Callout>
+        )}
+      </div>
+    </Dialog>
   )
 }
 
@@ -205,6 +318,7 @@ export default function UserRegister({ leaf, moduleLabel, parentLabel }) {
   const [reloadKey, setReloadKey] = useState(0)
   const [editing, setEditing] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const [credsFor, setCredsFor] = useState(null) // { member, justCreated }
   const crumbs = [moduleLabel, parentLabel, leaf?.label].filter(Boolean)
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), [])
@@ -234,7 +348,11 @@ export default function UserRegister({ leaf, moduleLabel, parentLabel }) {
   }
 
   if (mode === 'create') {
-    return <MemberForm crumbs={crumbs} onBack={() => setMode('list')} onDone={() => { setLoading(true); setMode('list') }} />
+    return <MemberForm crumbs={crumbs} onBack={() => setMode('list')} onDone={(created) => {
+      setLoading(true)
+      setMode('list')
+      if (created?.userId && created.credentialsManaged !== false) setCredsFor({ member: created, justCreated: true })
+    }} />
   }
 
   const columns = [
@@ -246,10 +364,15 @@ export default function UserRegister({ leaf, moduleLabel, parentLabel }) {
     { key: 'invited', label: 'Added', width: 150 },
     { key: 'status', label: 'Status', width: 120, render: (r) => <Badge tone={r.status === 'Active' ? 'success' : 'warning'}>{r.status}</Badge> },
     {
-      key: 'action', label: 'Action', width: 210, sortable: false,
+      key: 'action', label: 'Action', width: 320, sortable: false,
       render: (r) => (
         <div style={{ display: 'flex', gap: 6 }}>
           <Button size="sm" variant="secondary" onClick={() => setEditing(r.member)}>Edit</Button>
+          {r.member.credentialsManaged !== false && (
+            <Button size="sm" variant="secondary" iconLeft="key-round" disabled={r.self} title={r.self ? 'Use Change My Password for your own account' : undefined} onClick={() => setCredsFor({ member: r.member, justCreated: false })}>
+              Login details
+            </Button>
+          )}
           <Button size="sm" variant="secondary" disabled={r.self || busyId === r.member.userId} onClick={() => toggleStatus(r.member)}>
             {busyId === r.member.userId ? '…' : r.status === 'Active' ? 'Suspend' : 'Restore'}
           </Button>
@@ -299,6 +422,10 @@ export default function UserRegister({ leaf, moduleLabel, parentLabel }) {
       >
         <Callout tone="info" title="How a new member signs in">{SET_PASSWORD_NOTE}</Callout>
       </RegisterShell>
+
+      {credsFor && (
+        <MemberCredentialsDialog member={credsFor.member} justCreated={credsFor.justCreated} onClose={() => setCredsFor(null)} />
+      )}
 
       {editing && (
         <EditMemberDialog member={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload() }} />

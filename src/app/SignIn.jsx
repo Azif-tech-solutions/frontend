@@ -6,6 +6,7 @@ import { useStore } from './store.jsx'
 import AuthApi from '../api/AuthApi.ts'
 import Loader from '../ds/components/core/Loader.jsx'
 import { validateEmail } from './validators.js'
+import { rememberTemporaryPassword } from './temporaryPassword.js'
 const authApi = new AuthApi()
 
 /**
@@ -125,8 +126,14 @@ export default function SignIn({ onSwitch }) {
     try {
       const data = await authApi.login({ email, password })
       
-      console.log(`login data: ${JSON.stringify(data)}`)
-      // data.data.
+      // Probe: a member signing in with an admin-issued temporary password gets
+      // 403 PASSWORD_CHANGE_REQUIRED, which flags the forced password screen.
+      try {
+        await authApi.me()
+      } catch (probeErr) {
+        // Any other failure is left to the app's own requests to surface.
+        if (probeErr?.code === 'PASSWORD_CHANGE_REQUIRED') rememberTemporaryPassword(password)
+      }
       signIn({ email, userId: data.data.userId, tenantId: data.data.activeTenantId })
     } catch (err) {
       // console.log('login error')

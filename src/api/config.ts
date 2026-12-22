@@ -114,6 +114,18 @@ export class BaseApi {
 
   // The app sets this to sign the user out when the session can't be recovered.
   static onSessionExpired: (() => void) | null = null;
+
+  // The app sets this to show the forced "set a new password" screen. The backend
+  // answers 403 PASSWORD_CHANGE_REQUIRED to almost every request while a member
+  // still holds a temporary password issued by an admin.
+  static onPasswordChangeRequired: (() => void) | null = null;
+
+  /** Calls onPasswordChangeRequired when an error is the backend's PASSWORD_CHANGE_REQUIRED. */
+  protected static notifyIfPasswordChangeRequired(err: ApiError) {
+    if (err.status === 403 && err.code === "PASSWORD_CHANGE_REQUIRED") {
+      BaseApi.onPasswordChangeRequired?.();
+    }
+  }
   /**
    * Full URL prefix for this API, e.g. "https://api.example.com/v1/auth".
    * Built from base URL + version + resource, with stray slashes cleaned up.
@@ -210,13 +222,15 @@ private async send<T = unknown>(
         data?.error?.message ?? data?.message ?? `Request failed with status ${response.status}`;
       const details = formatDetails(data?.error?.details);
 
-      throw new ApiError(
+      const error = new ApiError(
         response.status,
         data,
         details ? `${baseMessage} (${details})` : baseMessage,
         data?.error?.code
       );
-    }``
+      BaseApi.notifyIfPasswordChangeRequired(error);
+      throw error;
+    }
     return data as T;
   }
   protected async request<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -302,13 +316,14 @@ private async send<T = unknown>(
     return new URL(path, new URL(this.backendBaseUrl).origin).toString();
   }
 
-  /** Authenticated GET that returns a file (PDF etc.) instead of JSON. Refreshes the token once on a 401. */
-  protected async requestBlob(path: string, accept?: string): Promise<Blob> {
+  /** Authenticated request (GET by default) that returns a file (PDF etc.) instead of JSON. Refreshes the token once on a 401. */
+  protected async requestBlob(path: string, accept?: string, method: "GET" | "POST" = "GET"): Promise<Blob> {
     const attempt = async () => {
       const { accessToken } = this.getTokens();
       if (!accessToken) throw new ApiError(401, null, "You are not signed in", "NO_TOKEN");
 
       const response = await fetch(this.resolveUrl(path), {
+        method,
         headers: {
         Authorization: `Bearer ${accessToken}`,
         ...(accept ? { Accept: accept } : {}),
@@ -316,7 +331,20 @@ private async send<T = unknown>(
         // headers: { Authorization: `Bearer ${accessToken}` },
       });
       if (!response.ok) {
-        throw new ApiError(response.status, null, `Request failed with status ${response.status}`);
+        // Error bodies are JSON even when the success body is a file.
+        let data: any = null;
+        try {
+          const text = await response.text();
+          data = text ? JSON.parse(text) : null;
+        } catch { /* not JSON */ }
+        const error = new ApiError(
+          response.status,
+          data,
+          data?.error?.message ?? data?.message ?? `Request failed with status ${response.status}`,
+          data?.error?.code
+        );
+        BaseApi.notifyIfPasswordChangeRequired(error);
+        throw error;
       }
       return response.blob();
     };
