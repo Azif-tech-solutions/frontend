@@ -15,6 +15,8 @@ const refLabel = (prefix, n) => `${prefix}-${String(n).padStart(4, '0')}`
 
 const emptyState = {
   loggedIn: false,
+  // True while the signed-in member still holds an admin-issued temporary password.
+  passwordChangeRequired: false,
   user: { name: '', email: '', role: 'Administrator',userId:'',tenantId:'' },
   company: { name: '', address: '', phone: '',email:'',taxRegistrationNumber:'',onboarded: false },
   branches: [],
@@ -113,6 +115,9 @@ export function StoreProvider({ children }) {
   const signIn = useCallback(({ email,userId,tenantId }) => {
     setData((d) => ({ ...d, loggedIn: true, user: { ...d.user, email: email.trim(), userId, tenantId } }))
   }, [])
+  const setPasswordChangeRequired = useCallback((required) => {
+    setData((d) => ({ ...d, passwordChangeRequired: !!required }))
+  }, [])
   /**
    * Sign out: wipe everything this browser holds for the app — tokens, the
    * persisted store, any other local/session storage — and reset the in-memory
@@ -132,8 +137,9 @@ export function StoreProvider({ children }) {
       logout()
       showToast('Session expired', 'Please sign in again', true)
     }
-    return () => { BaseApi.onSessionExpired = null }
-  }, [logout, showToast])
+    BaseApi.onPasswordChangeRequired = () => setPasswordChangeRequired(true)
+    return () => { BaseApi.onSessionExpired = null; BaseApi.onPasswordChangeRequired = null }
+  }, [logout, showToast, setPasswordChangeRequired])
   // Onboarding — required company fields, plus an optional first branch and
   // first factory. A factory is a prerequisite for every Factory module screen,
   // so it is offered here as well as in Settings › Factories.
@@ -511,7 +517,7 @@ const mergeProducts = useCallback(({ factoryIds, kinds }, incoming) => {
     enterFactory, enterShowroom, exitLocation, exitFactory: exitLocation,
     toast, showToast, clearToast,
     peekRef, issueRef, overrideCategories,
-    signUp, signIn, logout,overrideUnits,
+    signUp, signIn, logout, setPasswordChangeRequired, overrideUnits,
     overrideProducts,
     overrideRecentSpecialProductionRuns,
     upsertProduct,mergeProducts,

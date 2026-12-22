@@ -75,6 +75,18 @@ export default class AuthApi extends BaseApi {
     });
   }
 
+  /**
+   * GET /v1/me — the signed-in user. Called right after login as a probe: a member
+   * holding a temporary password gets 403 PASSWORD_CHANGE_REQUIRED here.
+   */
+  async me() {
+    return this.request<{ data: { userId: string; tenantId: string; email: string; displayName: string } }>("", {
+      method: "GET",
+      auth: true,
+      resource: "me",
+    });
+  }
+
   async changePassword(credentials: ChangePasswordCredentials) {
     const data = await this.request<ChangePasswordResponse>("change-password", {
       method: "POST",

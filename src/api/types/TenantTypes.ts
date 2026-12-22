@@ -18,7 +18,32 @@ export interface MemberData{
     } | null;
     invitedAt:string;
     accessScope:string;
+    // Returned by invite / status changes; the member list leaves them out.
+    credentialsManaged?:boolean;
+    mustChangePassword?:boolean;
+    credentialsIssuedAt?:string | null;
 }
+
+/** POST /tenants/members/{userId}/credentials — the temporary password is shown once only. */
+export interface MemberCredentials {
+    userId:string;
+    displayName:string;
+    username:string;
+    temporaryPassword:string;
+    mustChangePassword:boolean;
+    organisation:string;
+    role:{ id:string; name:string };
+    location:{ id:string; code:string; name:string; type?:string } | null;
+    accessScope:string;
+    issuedAt:string;
+    issuedBy:{ id:string; name:string; email:string } | null;
+}
+
+export interface IssueMemberCredentialsResponse {
+  data: MemberCredentials;
+}
+
+export type CredentialFormat = "PDF" | "TXT";
 export interface CreateTenantMemberCredentials {
 
 //   id: string;

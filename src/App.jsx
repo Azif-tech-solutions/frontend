@@ -6,6 +6,7 @@ import { Icon } from './ds/components/core/Icon.jsx'
 import SignIn from './app/SignIn'
 import SignUp from './app/SignUp'
 import Onboarding from './app/Onboarding'
+import FirstPasswordChange from './app/FirstPasswordChange'
 import Sidebar from './app/Sidebar'
 import Toast from './app/Toast'
 import Placeholder from './app/shells/Placeholder.jsx'
@@ -52,7 +53,7 @@ function resolveRoute(pathname, state, navById, homeId = 'overview') {
 }
 
 export default function App() {
-  const { loggedIn, company, updateCompany, overrideFactories, activeFactory, activeShowroom, exitLocation, showToast } = useStore()
+  const { loggedIn, passwordChangeRequired, company, updateCompany, overrideFactories, activeFactory, activeShowroom, exitLocation, showToast } = useStore()
   const [profileChecked, setProfileChecked] = useState(false)
   const { navById, moduleById, parentLabelById } = useNav()
   const routerNavigate = useNavigate()
@@ -72,6 +73,8 @@ useEffect(() => {
     return
   }
   if (company.onboarded) return
+  // A member with a temporary password gets 403 on everything until they change it.
+  if (passwordChangeRequired) return
 
   let cancelled = false
 
@@ -103,7 +106,7 @@ useEffect(() => {
   })()
 
   return () => { cancelled = true }
-}, [loggedIn, company.onboarded, updateCompany])
+}, [loggedIn, passwordChangeRequired, company.onboarded, updateCompany])
 
 // Factories: runs only after the company profile was retrieved
 useEffect(() => {
@@ -159,6 +162,8 @@ useEffect(() => {
   }
 
   if (pathname === '/signin' || pathname === '/signup') return <Navigate to="/" replace />
+  // Admin-issued temporary password: the member must choose their own before anything else.
+  if (passwordChangeRequired) return <><FirstPasswordChange /><Toast /></>
   // Before the onboarding gate:
   if (!company.onboarded && !profileChecked) return <Loader overlay label="Loading your company…" />
 
